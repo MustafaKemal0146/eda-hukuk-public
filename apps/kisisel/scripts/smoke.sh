@@ -56,6 +56,14 @@ grep -q '"baslik":"Kira Tespit Dilekçesi"' <<<"${doc_json}" || fail "dilekçe o
 curl -fsS -o "${DATA_DIR}/dilekce.docx" "${BASE}/api/belgeler/${doc_id}/word"
 [ "$(head -c 2 "${DATA_DIR}/dilekce.docx")" = "PK" ] || fail "Word çıktısı ZIP değil"
 
+# Yedek: SQLite dosyası (anahtarın girmediği birim testte); başka siteden açılış reddedilir; geri yükleme çalışır.
+curl -fsS -o "${DATA_DIR}/yedek.db" "${BASE}/api/yedek"
+[ "$(head -c 15 "${DATA_DIR}/yedek.db")" = "SQLite format 3" ] || fail "yedek SQLite değil"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'sec-fetch-site: cross-site' "${BASE}/api/yedek")"
+[ "${code}" = "403" ] || fail "yedek başka siteden indirilebildi (${code})"
+curl -fsS -H "origin: ${BASE}" -F "dosya=@${DATA_DIR}/yedek.db" "${BASE}/api/yedek/geri-yukle" \
+  | grep -q '"dilekce":1' || fail "yedek geri yüklenemedi"
+
 # MCP (HTTP): anahtarsız 401, ayarlardaki anahtarla initialize.
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"duman","version":"1"}}}'
 MCP_H=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream')

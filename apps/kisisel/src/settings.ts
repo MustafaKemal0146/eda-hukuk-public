@@ -6,6 +6,10 @@ import type { Store } from './store.ts';
 const API_KEY = 'anthropic_api_key';
 const PSEUDONYM_KEY = 'pseudonym_key';
 const MCP_TOKEN = 'mcp_token';
+
+/** Kimlik bilgisi taşıyan ayarlar (yedeğe girmez) ve yedekle taşınan ayarlar. */
+export const SECRET_SETTING_KEYS = [API_KEY, MCP_TOKEN] as const;
+export const CARRIED_SETTING_KEYS = [PSEUDONYM_KEY] as const;
 /** Anthropic anahtar biçimi (kurumsal BYOK doğrulamasıyla aynı önek). */
 const KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,200}$/;
 

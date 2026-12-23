@@ -4,6 +4,7 @@ import { createLogger } from '@eda/observability/logger';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { Backup } from '../src/backup.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { cleanTitle, DEFAULT_TITLE, DocumentStore, titleFromMarkdown } from '../src/documents.ts';
 import { contentDisposition, fileStem } from '../src/export.ts';
@@ -25,6 +26,7 @@ function setup() {
   const uuid = () => crypto.randomUUID();
   const files = new FileStore(store);
   const documents = new DocumentStore(store);
+  const backup = new Backup(store, '/yok');
   const chat = createChatDeps({
     store,
     settings,
@@ -44,6 +46,7 @@ function setup() {
     dataDir: '/yok',
     files,
     documents,
+    backup,
     ocr: { recognize: async () => '' },
     uiDir: null,
     uuid,

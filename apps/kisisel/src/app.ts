@@ -14,6 +14,7 @@ import type { EdaLogger } from '@eda/observability/logger';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import { BACKUP_MIME, type Backup, MAX_BACKUP_BYTES, RestoreError } from './backup.ts';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
 import { type DocumentStore, MAX_TITLE_CHARS } from './documents.ts';
 import { contentDisposition, DOCX_MIME, docxOf } from './export.ts';
@@ -48,6 +49,8 @@ export interface KisiselAppDeps {
   readonly uiDir?: string | null;
   readonly files: FileStore;
   readonly documents: DocumentStore;
+  readonly backup: Backup;
+  readonly now?: () => Date;
   readonly ocr: OcrPort;
   /** Yerel MCP sunucusu (HTTP işleyici) ve stdio ile başlatma komutu (ayarlarda gösterilir). */
   readonly mcp?: {
@@ -141,8 +144,13 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     const host = c.req.header('host') ?? new URL(c.req.url).host;
     if (!hosts.has(host)) return c.text('Yalnız bu bilgisayardan erişilebilir.', 421);
     const method = c.req.method;
-    if (method !== 'GET' && method !== 'HEAD') {
-      if (!sameSite(c.req.header('origin'), c.req.header('sec-fetch-site'), origins)) {
+    const reads = method === 'GET' || method === 'HEAD';
+    // Yazmalar her zaman; veri okuyan API GET'leri (yedek, Word) de başka siteden açılamaz.
+    // GET'te Origin yazılmaz, yalnız Sec-Fetch-Site bakılır (adres çubuğundan açılış `none`dır).
+    const apiRead = reads && new URL(c.req.url).pathname.startsWith('/api/');
+    if (!reads || apiRead) {
+      const origin = reads ? undefined : c.req.header('origin');
+      if (!sameSite(origin, c.req.header('sec-fetch-site'), origins)) {
         deps.logger.warn({ event: 'http.origin_rejected' });
         return c.json(
           toEnvelope(new AppError('AUTH_FORBIDDEN', { reason: 'origin_mismatch' }), deps.uuid()),
@@ -404,6 +412,57 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       'Cache-Control': 'no-store',
     });
   });
+
+  // ---- yedek
+  app.get('/api/yedek', (c) => {
+    const bytes = deps.backup.create();
+    const day = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+    deps.logger.info({ event: 'backup.created', bytes: bytes.byteLength });
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+      'Content-Type': BACKUP_MIME,
+      'Content-Disposition': `attachment; filename="eda-hukuk-yedek-${day}.db"`,
+      'Cache-Control': 'no-store',
+    });
+  });
+  const restoreFailure = (c: Context, reason: RestoreError['reason']) =>
+    c.json(
+      {
+        error: {
+          code: reason === 'buyuk' ? 'FILE_TOO_LARGE' : 'FILE_TYPE_NOT_ALLOWED',
+          reason,
+          message: new RestoreError(reason).message,
+          requestId: deps.uuid(),
+        },
+      },
+      reason === 'buyuk' ? 413 : 422,
+    );
+  app.post(
+    '/api/yedek/geri-yukle',
+    bodyLimit({
+      maxSize: MAX_BACKUP_BYTES + 64 * 1024,
+      onError: (c) => restoreFailure(c, 'buyuk'),
+    }),
+    async (c) => {
+      const form = await c.req.formData().catch(() => null);
+      const file = form?.get('dosya');
+      if (!(file instanceof File)) {
+        throw new AppError('VALIDATION_FAILED', {
+          fields: [{ path: 'body.dosya', issue: 'required' }],
+        });
+      }
+      try {
+        const result = deps.backup.restore(new Uint8Array(await file.arrayBuffer()));
+        deps.logger.info({ event: 'backup.restored', ...result });
+        return c.json(result);
+      } catch (err) {
+        if (err instanceof RestoreError) {
+          deps.logger.info({ event: 'backup.rejected', reason: err.reason });
+          return restoreFailure(c, err.reason);
+        }
+        throw err;
+      }
+    },
+  );
 
   app.all('/api/*', () => {
     throw new AppError('VALIDATION_RESOURCE_NOT_FOUND');

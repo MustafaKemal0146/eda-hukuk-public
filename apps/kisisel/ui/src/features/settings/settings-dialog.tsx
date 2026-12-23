@@ -2,8 +2,8 @@
 // Ayarlar: API anahtarı (yalnız son dört hane görünür; değiştir veya kaldır), görünüm ve verilerin
 // durduğu klasör. Kurumsal ayarların (büro, üyelik, faturalama, MFA) kişisel uygulamada karşılığı yok.
 import { Alert, Button, Dialog, IconButton, SegmentedControl } from '@eda/ui';
-import { useEffect, useState } from 'react';
-import type { Api, Durum, McpInfo } from '../../lib/api.ts';
+import { useEffect, useRef, useState } from 'react';
+import { type Api, ApiError, BACKUP_URL, type Durum, type McpInfo } from '../../lib/api.ts';
 import { claudeCodeHttp, claudeCodeStdio, desktopConfig } from '../../lib/mcp-config.ts';
 import type { Theme } from '../../lib/prefs.ts';
 import { KeySetupForm } from '../setup/key-setup.tsx';
@@ -216,14 +216,110 @@ export function SettingsDialog({
             Verileriniz
           </h3>
           <p className="text-body-sm text-fg-muted">
-            Sohbetler ve ayarlar yalnız bu bilgisayarda, şu klasörde saklanır:
+            Sohbetler, dilekçeler ve ayarlar yalnız bu bilgisayarda, şu klasörde saklanır:
           </p>
           <code className="block overflow-x-auto rounded-sm border border-border bg-surface-sunken px-2 py-1.5 font-mono text-code text-fg">
             {durum.veriKlasoru}
           </code>
+          <BackupControls api={api} />
           <p className="text-caption text-fg-subtle">Sürüm {durum.surum}</p>
         </section>
       </div>
     </Dialog>
+  );
+}
+
+/** Tek tık yedek: indir; yedekten geri yükle (onaydan sonra sayfa yenilenir). */
+function BackupControls({ api }: { api: Api }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = BACKUP_URL;
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-body-sm text-fg-muted">
+        Yedek tek bir dosyadır; sohbetleri, ekleri ve dilekçeleri içerir. API anahtarınız yedeğe
+        girmez.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" leadingIcon="action.export" onClick={download}>
+          Yedek indir
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          leadingIcon="control.upload"
+          onClick={() => input.current?.click()}
+        >
+          Yedekten geri yükle
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept=".db,application/vnd.sqlite3"
+          aria-label="Yedek dosyası"
+          className="hidden"
+          onChange={(e) => {
+            setError(null);
+            setFile(e.target.files?.[0] ?? null);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      {error && (
+        <Alert tone="danger" title="Geri yüklenemedi">
+          {error}
+        </Alert>
+      )}
+      {file !== null && (
+        // Ayarlar penceresi zaten bir modal; tasarım sistemi modal içinde modal açmaz (052 §14.2),
+        // onay bu yüzden pencerenin içinde sorulur.
+        <Alert
+          tone="warning"
+          title="Yedek geri yüklensin mi?"
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="danger"
+                loading={busy}
+                loadingLabel="Geri yükleniyor…"
+                onClick={() => {
+                  setBusy(true);
+                  api
+                    .restoreBackup(file)
+                    .then(() => window.location.assign('/'))
+                    .catch((err: unknown) => {
+                      setError(
+                        err instanceof ApiError ? err.message : 'Beklenmeyen bir sorun oluştu.',
+                      );
+                      setBusy(false);
+                      setFile(null);
+                    });
+                }}
+              >
+                Geri yükle
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setFile(null)}>
+                Vazgeç
+              </Button>
+            </>
+          }
+        >
+          Bu bilgisayardaki sohbetler ve dilekçeler “{file.name}” içindekilerle değiştirilir. Şu
+          anki hâlinin bir kopyası veri klasöründe geri-yukleme-oncesi.db olarak kalır.
+        </Alert>
+      )}
+    </div>
   );
 }

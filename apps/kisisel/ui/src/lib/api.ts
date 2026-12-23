@@ -56,6 +56,8 @@ export type LoadedDocument = {
 
 export type SavedDocument = { rev: number; baslik: string; guncellendi: number };
 
+export type RestoreResult = { sohbet: number; dilekce: number; ek: number };
+
 export type SaveKeyResult =
   | { ok: true; dogrulandi: boolean }
   | { ok: false; neden: 'bicim' | 'gecersiz' };
@@ -156,6 +158,15 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
 
+    /** Yedekten geri yükleme: mevcut sohbet ve dilekçeler yedektekilerle değişir. */
+    restoreBackup: async (file: File) => {
+      const form = new FormData();
+      form.set('dosya', file, file.name);
+      return json<RestoreResult>(
+        await send('/api/yedek/geri-yukle', { method: 'POST', body: form }),
+      );
+    },
+
     mcpInfo: async () => json<McpInfo>(await send('/api/mcp')),
 
     rotateMcp: async () => json<McpInfo>(await send('/api/mcp/yenile', { method: 'POST' })),
@@ -189,3 +200,6 @@ export const turnUrl = (conversationId: string) =>
 /** Word indirme adresi (aynı kökenden GET; sunucu `Content-Disposition` ile dosya adını verir). */
 export const wordUrl = (documentId: string) =>
   `/api/belgeler/${encodeURIComponent(documentId)}/word`;
+
+/** Yedek indirme adresi (tarihli dosya adını sunucu verir). */
+export const BACKUP_URL = '/api/yedek';

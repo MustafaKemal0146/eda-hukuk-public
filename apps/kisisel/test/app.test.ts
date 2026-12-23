@@ -10,6 +10,7 @@ import { createLogger } from '@eda/observability/logger';
 import { strToU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { Backup } from '../src/backup.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
 import { createChatDeps, inProcessMcp } from '../src/deps.ts';
@@ -73,6 +74,7 @@ function setup(
   const uuid = () => crypto.randomUUID();
   const files = new FileStore(store);
   const documents = new DocumentStore(store);
+  const backup = new Backup(store, opts.dataDir ?? '/yok');
   const chat = createChatDeps({
     store,
     settings,
@@ -94,6 +96,7 @@ function setup(
     dataDir: opts.dataDir ?? '/yok',
     files,
     documents,
+    backup,
 
     ocr: { recognize: async () => 'Kiracı 31.12.2027 tarihinde boşaltmayı üstlenir.' },
     uiDir: opts.uiDir ?? null,

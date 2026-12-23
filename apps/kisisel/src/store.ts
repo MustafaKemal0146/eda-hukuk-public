@@ -103,6 +103,20 @@ export class Store {
     return store;
   }
 
+  /** Belirli bir dosyayı açar ve güncel şemaya göç eder (yedek doğrulama için). */
+  static openFile(file: string): Store {
+    const db = new DatabaseSync(file);
+    db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    const store = new Store(db);
+    try {
+      store.#migrate();
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    return store;
+  }
+
   #migrate(): void {
     const current = Number(
       (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,

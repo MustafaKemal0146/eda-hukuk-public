@@ -12,6 +12,7 @@ import { createLogger } from '@eda/observability/logger';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { ACTOR, createKisiselApp } from '../src/app.ts';
+import { Backup } from '../src/backup.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { createOcr } from '../src/extract/ocr.ts';
@@ -95,6 +96,7 @@ const settings = new Settings(store);
 const uuid = () => crypto.randomUUID();
 const files = new FileStore(store);
 const documents = new DocumentStore(store);
+const backup = new Backup(store, dataDir);
 // Resim okuma gerçektir (dil verisi ilk kullanımda indirilir); yalnız yapay zekâ ve kaynaklar sahte.
 const ocr = createOcr({ dataDir, logger });
 const chat = createChatDeps({
@@ -117,6 +119,7 @@ const app = createKisiselApp({
   dataDir,
   files,
   documents,
+  backup,
 
   ocr,
   // MCP: yalnız hukuk_sor (simülasyon); karar/mevzuat araçları deneme sunucusunda kapalı.

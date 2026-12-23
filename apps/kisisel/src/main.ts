@@ -10,6 +10,7 @@ import { createLogger } from '@eda/observability/logger';
 import { serve } from '@hono/node-server';
 import pkg from '../package.json' with { type: 'json' };
 import { ACTOR, createKisiselApp } from './app.ts';
+import { Backup } from './backup.ts';
 import { HOST, loadConfig } from './config/index.ts';
 import { createChatDeps, createResearch, inProcessMcp, sourceBackend } from './deps.ts';
 import { DocumentStore } from './documents.ts';
@@ -32,6 +33,7 @@ const settings = new Settings(store);
 const uuid = () => crypto.randomUUID();
 const files = new FileStore(store);
 const documents = new DocumentStore(store);
+const backup = new Backup(store, config.dataDir);
 const mcp = inProcessMcp(logger);
 const chat = createChatDeps({
   store,
@@ -72,6 +74,7 @@ function runApp(): void {
   // Yarım kalmış yüklemeler ve hiç mesaj yazılmamış sohbetler (bir günden eski) temizlenir.
   files.pruneUnbound();
   new SqliteChatPersistence(store).pruneEmpty();
+  backup.cleanup();
   const ocr = createOcr({ dataDir: config.dataDir, logger });
   const uiDir = fileURLToPath(new URL('../ui/out/', import.meta.url));
   const app = createKisiselApp({
@@ -84,6 +87,7 @@ function runApp(): void {
     dataDir: config.dataDir,
     files,
     documents,
+    backup,
 
     ocr,
     mcp: {

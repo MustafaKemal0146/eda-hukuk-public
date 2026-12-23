@@ -18,6 +18,7 @@ import { createLogger } from '@eda/observability/logger';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACTOR, createKisiselApp } from '../src/app.ts';
+import { Backup } from '../src/backup.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
@@ -223,6 +224,7 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
   const settings = new Settings(store);
   const files = new FileStore(store);
   const documents = new DocumentStore(store);
+  const backup = new Backup(store, '/yok');
   const chat = createChatDeps({
     store,
     settings,
@@ -254,6 +256,7 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
     dataDir: '/yok',
     files,
     documents,
+    backup,
 
     ocr: { recognize: async () => '' },
     mcp: {
