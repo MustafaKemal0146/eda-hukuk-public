@@ -26,8 +26,8 @@ FROM ${PG_IMAGE}
 # PGDG paketleri sabit sürümle (resmî imajda PGDG deposu hazırdır).
 # pg_textsearch: ön derlenmiş PGDG paketi tercih edildi (070 §10.2 notu); kaynak derlemesi gerekmez.
 # pgbackrest: backup.Dockerfile (P01c) AYNI sürümü kullanmalıdır (073 §4; TLS protokolü sürüm uyuşmazlığını reddeder).
-ARG PG_TEXTSEARCH_DEB_VERSION=1.5.1-1.pgdg13+1
-ARG PGBACKREST_DEB_VERSION=2.59.3-1.pgdg13+1
+ARG PG_TEXTSEARCH_DEB_VERSION=1.6.1+dfsg-1.pgdg13+1
+ARG PGBACKREST_DEB_VERSION=2.60.2-1.pgdg13+1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       "postgresql-18-pg-textsearch=${PG_TEXTSEARCH_DEB_VERSION}" \
