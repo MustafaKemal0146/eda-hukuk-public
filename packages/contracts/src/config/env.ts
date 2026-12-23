@@ -268,6 +268,8 @@ export const ENV_SCHEMAS = {
     ...VAPID_PUBLIC,
     ...LLM,
     PLATFORM_AI_KEY_FALLBACK: bool.default(false),
+    /** Yerel MCP sunucusunun anahtarı (`/mcp`); yalnız personal ortamında. */
+    MCP_SERVER_TOKEN_FILE: filePath.optional(),
   }),
   // 002 §5.1 + §5.3 (5.2'den devralınanlar dahil) + §5.13
   worker: z.object({
@@ -435,6 +437,10 @@ export function requiredSecretFileVars<S extends EnvService>(
   if (service === 'migrate' && (env as MigrateEnv).SEED_PROFILE === 'dev') {
     return [...base, 'KEK_MASTER_FILE', 'DEV_SEED_PASSWORD_FILE'];
   }
+  // Tanımlıysa boş olamaz: boş anahtarla MCP ucu açılmaz.
+  if (service === 'api' && (env as ApiEnv).MCP_SERVER_TOKEN_FILE !== undefined) {
+    return [...base, 'MCP_SERVER_TOKEN_FILE'];
+  }
   return base;
 }
 
@@ -573,6 +579,10 @@ function gateIssues(service: EnvService, env: Parsed): EnvIssue[] {
   // `none` (e-posta gönderilmez) yalnız kişisel kurulumda.
   if (env.EMAIL_TRANSPORT === 'none' && edaEnv !== 'personal') {
     issues.push({ name: 'EMAIL_TRANSPORT', reason: R.personalOnly });
+  }
+  // Yerel MCP sunucusu yalnız kişisel kurulumda (loopback): kurumsal ortamda dışa açık uç olmaz.
+  if (env.MCP_SERVER_TOKEN_FILE !== undefined && edaEnv !== 'personal') {
+    issues.push({ name: 'MCP_SERVER_TOKEN_FILE', reason: R.personalOnly });
   }
   // Kişisel kurulum gerçek anahtarı kullanıcının kendi ayarından alır: ortak/geliştirme anahtarı yok.
   if (edaEnv === 'personal') {

@@ -19,7 +19,11 @@ import {
   valkeySecondaryStorage,
 } from './auth/index.ts';
 import { truncateIp } from './auth/net.ts';
-import { startPersonalSession } from './auth/personal.ts';
+import {
+  type PersonalActorDeps,
+  resolvePersonalActor,
+  startPersonalSession,
+} from './auth/personal.ts';
 import { valkeyDownloadTokenStore } from './clients/download-tokens.ts';
 import { valkeyIdempotencyStore } from './middleware/idempotency.ts';
 import { RateLimiter } from './middleware/rate-limit.ts';
@@ -177,10 +181,12 @@ export function setupIdentity(input: IdentitySetupInput): IdentitySetup {
     appUrl: input.appUrl,
     ...(input.edaEnv === 'personal'
       ? {
-          personal: {
-            start: () =>
-              startPersonalSession({ auth: identity.auth, db: authDb, secret: input.secret }),
-          },
+          personal: personalSurface({
+            auth: identity.auth,
+            db: authDb,
+            secret: input.secret,
+            tenantDb: { withUserScope },
+          }),
         }
       : {}),
     identity,
@@ -251,4 +257,19 @@ export function setupIdentity(input: IdentitySetupInput): IdentitySetup {
     },
   };
   return { surface, identity, rate, producer, fileProducer, enqueue };
+}
+
+/** Kişisel kurulum yüzeyi: oturum başlatma ve (MCP için) önbellekli yerel kullanıcı/büro çözümü. */
+function personalSurface(deps: PersonalActorDeps): NonNullable<IdentitySurfaceDeps['personal']> {
+  let actor: Promise<{ orgId: string; userId: string }> | null = null;
+  return {
+    start: () => startPersonalSession(deps),
+    actor: () => {
+      actor ??= resolvePersonalActor(deps).catch((err: unknown) => {
+        actor = null;
+        throw err;
+      });
+      return actor;
+    },
+  };
 }

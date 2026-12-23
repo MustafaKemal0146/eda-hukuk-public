@@ -18,6 +18,7 @@ import type { SurfaceDeps, SurfaceEnv } from './context/types.ts';
 import { errorHandler, notFoundHandler } from './errors/error-handler.ts';
 import type { ReadyBody } from './health/ready.ts';
 import { mountHealth, mountReady } from './health/routes.ts';
+import { mountMcp } from './mcp/route.ts';
 import { accessLog } from './middleware/access-log.ts';
 import { authorize } from './middleware/authorize.ts';
 import { availability } from './middleware/availability.ts';
@@ -75,6 +76,8 @@ export type AppSurfaceDeps = SurfaceDeps & {
   kunyeChecks?: KunyeCheckRouteDeps;
   /** Kimlik zinciri ve hesap uçları (P04a). Yoksa yalnız sağlık ve geliştirme dilimi bağlanır. */
   identity?: IdentitySurfaceDeps;
+  /** Yerel MCP sunucusu (`/mcp`): yalnız kişisel kurulumda ve yerel anahtar tanımlıysa verilir. */
+  mcp?: { token: string; handler: (req: Request) => Promise<Response> };
 };
 
 export interface IdentitySurfaceDeps {
@@ -83,7 +86,11 @@ export interface IdentitySurfaceDeps {
    * Kişisel kurulum (`EDA_ENV=personal`): yerel tek kullanıcı oturumu (`POST /api/personal/session`),
    * meslek doğrulama ve MFA kapıları kişisel kipte. Verilmezse uç yoktur ve kapılar kurumsal kipte çalışır.
    */
-  readonly personal?: { start(): Promise<PersonalSession> };
+  readonly personal?: {
+    start(): Promise<PersonalSession>;
+    /** Yerel MCP sunucusunun adına çalıştığı kullanıcı ve bürosu. */
+    actor(): Promise<{ orgId: string; userId: string }>;
+  };
   readonly identity: Pick<
     Identity,
     | 'handle'
@@ -161,6 +168,7 @@ export function createAppSurface(deps: AppSurfaceDeps): {
 
   mountHealth(app);
   mountReady(app, deps.ready);
+  if (deps.mcp) mountMcp(app, { ...deps.mcp, logger: deps.logger });
   const id = deps.identity;
   if (id !== undefined) {
     app.use('/api/*', originCheck(id.appUrl, deps.logger));

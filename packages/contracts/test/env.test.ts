@@ -718,6 +718,20 @@ describe('kişisel kurulum (EDA_ENV=personal)', () => {
     });
   });
 
+  it('MCP anahtar dosyası yalnız personal ortamında; tanımlıysa zorunlu sırlar arasına girer', () => {
+    const withToken = { ...personal('api'), MCP_SERVER_TOKEN_FILE: '/run/secrets/mcp_token' };
+    expect(issuesOf('api', withToken)).toEqual([]);
+    expect(requiredSecretFileVars('api', parseEnv('api', withToken))).toContain(
+      'MCP_SERVER_TOKEN_FILE',
+    );
+    expect(requiredSecretFileVars('api', parseEnv('api', personal('api')))).not.toContain(
+      'MCP_SERVER_TOKEN_FILE',
+    );
+    expect(
+      issuesOf('api', { ...production('api'), MCP_SERVER_TOKEN_FILE: '/run/secrets/mcp_token' }),
+    ).toContainEqual({ name: 'MCP_SERVER_TOKEN_FILE', reason: 'yalnız personal ortamında' });
+  });
+
   it('dilim ortamları ve loopback algılama', () => {
     expect(['development', 'test', 'personal'].every(isSliceEnv)).toBe(true);
     expect(['production', 'staging', 'beta-synthetic', 'onprem'].some(isSliceEnv)).toBe(false);

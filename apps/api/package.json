@@ -25,6 +25,7 @@
     "@eda/observability": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/zod-openapi": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@node-rs/argon2": "catalog:",
     "@simplewebauthn/server": "catalog:",
     "ai": "catalog:",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@eda/config": "workspace:*",
+    "@modelcontextprotocol/client": "catalog:",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

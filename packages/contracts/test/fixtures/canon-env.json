@@ -116,6 +116,7 @@
     "MAX_UPLOAD_MB",
     "MB",
     "MCP_PORT",
+    "MCP_SERVER_TOKEN_FILE",
     "MOCK_LLM",
     "MODEL_ID",
     "MVP",

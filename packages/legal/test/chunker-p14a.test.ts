@@ -115,7 +115,9 @@ describe('KK-P14a-7 / KK-034-5: parçalayıcı özellik testi (1.000 rastgele b�
       }
     }
     expect(chunksSeen).toBeGreaterThan(1000);
-  });
+    // 1.000 bölümlük özellik testi yerelde ~2 sn; CI'da tüm paket testleri aynı anda koşarken (2 çekirdek)
+    // 20 sn varsayılan süreyi aşabiliyor. Doğrulamalar aynı; yalnız süre tavanı bu teste özel.
+  }, 90_000);
 
   it('kısa bölüm tek parça; boş bölüm parça üretmez', async () => {
     const short = 'Kısa örnek hüküm.';

@@ -49,4 +49,26 @@ ok "kimlik zinciri ve API anahtarı durumu (anahtar yok)"
 [[ "$(code -H "Cookie: $cookie" "$BASE/sohbet")" == 200 ]] || fail "çerezli /sohbet 200 değil"
 ok "sohbet sayfası açılıyor"
 
+# 5) Yerel MCP sunucusu (HTTP + stdio köprüsü)
+readonly SECRETS_DIR="${EDA_SECRETS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/infra/secrets/personal}"
+token="$(tr -d '\n' < "$SECRETS_DIR/mcp_token")"
+init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"duman","version":"1"}}}'
+list='{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+mcp_h=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+[[ "$(code -X POST "${mcp_h[@]}" -d "$init" "$BASE/mcp")" == 401 ]] || fail "anahtarsız /mcp 401 değil"
+[[ "$(code -X POST "${mcp_h[@]}" -H 'Authorization: Bearer yanlis-anahtar-yanlis-anahtar-yanlis' -d "$init" "$BASE/mcp")" == 401 ]] \
+  || fail "yanlış anahtarlı /mcp 401 değil"
+out="$(curl -s -X POST "${mcp_h[@]}" -H "Authorization: Bearer $token" -d "$init" "$BASE/mcp")"
+[[ "$out" == *'"name":"eda-hukuk"'* ]] || fail "MCP initialize yanıtı beklenmedik: $out"
+out="$(curl -s -X POST "${mcp_h[@]}" -H "Authorization: Bearer $token" -H 'MCP-Protocol-Version: 2025-06-18' -d "$list" "$BASE/mcp")"
+for t in hukuk_sor karar_ara karar_getir mevzuat_ara madde_getir kunye_dogrula; do
+  [[ "$out" == *"\"$t\""* ]] || fail "MCP aracı listede yok: $t"
+done
+ok "MCP (HTTP): anahtar kapısı ve 6 araç"
+if [[ -n "${EDA_DC:-}" ]]; then
+  out="$(printf '%s\n%s\n' "$init" "$list" | $EDA_DC exec -T api node dist/mcp-stdio.js)"
+  [[ "$out" == *'"name":"eda-hukuk"'* && "$out" == *'"hukuk_sor"'* ]] || fail "stdio köprüsü yanıtı beklenmedik: $out"
+  ok "MCP (stdio köprüsü, docker exec)"
+fi
+
 echo "DUMAN: TÜM DENETİMLER GEÇTİ"

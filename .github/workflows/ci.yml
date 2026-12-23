@@ -87,6 +87,9 @@ jobs:
           infra/scripts/personal/dc.sh build
           infra/scripts/personal/dc.sh up -d --wait --wait-timeout 600
       - name: Duman testi
+        env:
+          EDA_LOCAL_BUILD: "1"
+          EDA_DC: infra/scripts/personal/dc.sh
         run: infra/scripts/personal/smoke.sh 8790
       - name: Günlükler (hata durumunda)
         if: failure()

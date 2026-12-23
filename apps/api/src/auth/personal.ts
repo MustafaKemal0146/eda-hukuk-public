@@ -6,7 +6,9 @@
 // Bu modül YALNIZ `personal` ortamında bağlanır (app.ts); başka ortamda uç yoktur.
 import { createHmac } from 'node:crypto';
 import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
+import { listMembershipsOfUser } from '@eda/db';
 import { eq } from 'drizzle-orm';
+import type { TenantDb } from '../middleware/tenant.ts';
 import type { AppAuth } from './app-auth.ts';
 import { AUTH_TABLES, type AuthDb } from './auth-db.ts';
 import { COOKIE_ATTRIBUTES, SESSION_COOKIE } from './cookies.ts';
@@ -88,4 +90,36 @@ export async function startPersonalSession(deps: PersonalSessionDeps): Promise<P
       created,
     };
   });
+}
+
+export interface PersonalActorDeps extends PersonalSessionDeps {
+  readonly tenantDb: Pick<TenantDb, 'withUserScope'>;
+}
+
+/**
+ * Yerel MCP sunucusunun adına çalıştığı kullanıcı ve bürosu (`ChatActor`). Kullanıcı ya da bireysel
+ * büro henüz yoksa (uygulama hiç açılmadıysa) bir kez oturum başlatılır: kullanıcıyı ve büroyu
+ * kuran kancalar yalnız oturum açılışında koşar. Oturum çerezi kullanılmaz.
+ */
+export async function resolvePersonalActor(
+  deps: PersonalActorDeps,
+): Promise<{ orgId: string; userId: string }> {
+  const activeOrg = async (userId: string): Promise<string | null> => {
+    const memberships = await deps.tenantDb.withUserScope({ userId }, (tx) =>
+      listMembershipsOfUser(tx, userId),
+    );
+    return memberships.find((m) => m.status === 'active')?.organizationId ?? null;
+  };
+  const found = await runWithAuthState(async () => {
+    const ctx = await deps.auth.$context;
+    return ctx.internalAdapter.findUserByEmail(PERSONAL_EMAIL);
+  });
+  let userId = found?.user.id ?? null;
+  let orgId = userId === null ? null : await activeOrg(userId);
+  if (userId === null || orgId === null) {
+    userId = (await startPersonalSession(deps)).userId;
+    orgId = await activeOrg(userId);
+  }
+  if (orgId === null) throw new Error('kişisel kullanıcının etkin bürosu yok');
+  return { orgId, userId };
 }
