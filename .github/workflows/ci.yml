@@ -46,15 +46,30 @@ jobs:
   doc-engine:
     name: Belge motoru (Python)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: services/doc-engine
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.12.24"
-      - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run pytest -q
+      # Testler belge motoru imajında koşar (tesseract, qpdf, model dizini); make test ile aynı yol.
+      - name: Lint
+        run: bash infra/scripts/dev/doc-engine-run.sh lint
+      - name: Tip denetimi
+        run: bash infra/scripts/dev/doc-engine-run.sh typecheck
+      - name: Testler
+        run: bash infra/scripts/dev/doc-engine-run.sh test
+
+  integration:
+    name: Veritabanı ve kimlik entegrasyon testleri
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # `make setup` ile aynı hazırlık: env dosyaları, araç imajı, bağımlılıklar, geliştirme sırları.
+      - name: Hazırlık
+        run: |
+          cp infra/compose/env/dev.env.example infra/compose/env/dev.env
+          cp infra/compose/env/test.env.example infra/compose/env/test.env
+          docker volume create eda-pnpm-store
+          infra/scripts/dev/run-tool.sh pnpm install --frozen-lockfile
+          infra/scripts/dev/run-tool.sh bash infra/scripts/dev/gen-dev-secrets.sh
+      - name: Entegrasyon testleri (PostgreSQL, Valkey, Mailpit)
+        run: bash infra/scripts/dev/test-db.sh
