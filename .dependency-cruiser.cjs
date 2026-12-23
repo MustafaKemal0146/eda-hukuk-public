@@ -16,17 +16,38 @@ module.exports = {
     },
     {
       name: 'no-cross-app',
-      comment: 'Uygulamalar ve servisler birbirini içe aktarmaz; yalnız ağ üzerinden konuşur.',
+      comment:
+        'Uygulamalar ve servisler birbirini içe aktarmaz; yalnız ağ üzerinden konuşur. Tek istisna: tek süreçli ' +
+        "kişisel uygulama yargi-mcp'yi süreç içi girişinden (inprocess.ts) kullanır.",
       severity: 'error',
-      from: { path: '^(apps|services)/([^/]+)/' },
+      from: { path: '^(apps|services)/([^/]+)/', pathNot: '^apps/kisisel/' },
       to: { path: '^(apps|services)/', pathNot: '^$1/$2/' },
+    },
+    {
+      name: 'kisisel-no-cross-app',
+      comment:
+        "Kişisel uygulama başka uygulamayı içe aktarmaz; yargi-mcp'den yalnız inprocess.ts girişini alır.",
+      severity: 'error',
+      from: { path: '^apps/kisisel/' },
+      to: {
+        path: '^(apps|services)/',
+        pathNot: '^(apps/kisisel/|services/yargi-mcp/src/inprocess\\.ts$)',
+      },
     },
     {
       name: 'db-only-backend',
       comment: '@eda/db yalnız api, worker ve kendi içinden kullanılır (002 §8).',
       severity: 'error',
-      from: { pathNot: '^(apps/api|apps/worker|packages/db)/' },
+      from: { pathNot: '^(apps/api|apps/worker|apps/kisisel|packages/db)/' },
       to: { path: '^packages/db/' },
+    },
+    {
+      name: 'kisisel-db-catalog-only',
+      comment:
+        "Kişisel uygulama @eda/db'den yalnız saf veri olan yapay zekâ katalog tohumunu alır.",
+      severity: 'error',
+      from: { path: '^apps/kisisel/' },
+      to: { path: '^packages/db/', pathNot: '^packages/db/src/ai-catalog/' },
     },
     {
       name: 'db-auth-subpath',

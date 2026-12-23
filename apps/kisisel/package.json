@@ -1,0 +1,31 @@
+{
+  "name": "@eda/kisisel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eda/ai": "workspace:*",
+    "@eda/assistant": "workspace:*",
+    "@eda/contracts": "workspace:*",
+    "@eda/db": "workspace:*",
+    "@eda/observability": "workspace:*",
+    "@eda/yargi-mcp": "workspace:*",
+    "@hono/node-server": "catalog:",
+    "ai": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@eda/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

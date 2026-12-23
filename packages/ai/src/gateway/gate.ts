@@ -1,6 +1,8 @@
 // Veri sınıfı kapısı (020 §4; Y-23/Y-24/Y-31): saf karar fonksiyonu. Kökenden sınıf; sınıf PII
 // algılamasıyla düşürülmez; deepseek yalnız public alır. Dev istisnaları: MOCK_LLM (yalnız
 // development/test) ve DEV_REAL_LLM=deepseek|anthropic (development ve beta-synthetic, sentetik veri bildirimiyle).
+// Kişisel kurulum (`personal`): kullanıcı kendi bilgisayarında, kendi Anthropic anahtarıyla veri sorumlusudur;
+// doğrudan Anthropic sağlayıcısı her sınıf için seçilir (maskeleme yine uygulanır, kapatılamaz).
 import type { AiCatalog, ModelRow, ProviderRow } from './catalog.ts';
 
 export type DataClass = 'public' | 'client' | 'case';
@@ -15,7 +17,14 @@ export type OriginKind =
   | 'system';
 
 export type GateEnv = {
-  edaEnv: 'development' | 'test' | 'staging' | 'beta-synthetic' | 'production' | 'onprem';
+  edaEnv:
+    | 'development'
+    | 'test'
+    | 'staging'
+    | 'beta-synthetic'
+    | 'production'
+    | 'onprem'
+    | 'personal';
   mockLlm: boolean;
   devRealLlm: 'deepseek' | 'anthropic' | null;
 };
@@ -36,7 +45,7 @@ export type GateDecision =
       ok: true;
       dataClass: DataClass;
       candidates: Candidate[];
-      flags: ('mock' | 'dev_real_llm')[];
+      flags: ('mock' | 'dev_real_llm' | 'personal')[];
       notices: ('simulation' | 'beta_synthetic')[];
     }
   | { ok: false; code: 'AI_POLICY_NO_PROVIDER' | 'AI_MOCK_FORBIDDEN' };
@@ -103,6 +112,15 @@ export function decide(catalog: AiCatalog, env: GateEnv, input: GateInput): Gate
           flags: ['dev_real_llm'],
           notices: ['beta_synthetic'],
         }
+      : { ok: false, code: 'AI_POLICY_NO_PROVIDER' };
+  }
+
+  if (env.edaEnv === 'personal') {
+    // Tek sağlayıcı: kullanıcının kendi anahtarını girdiği doğrudan Anthropic API'si (id = tür). Katalogdaki
+    // `enabled`/sınıf kısıtları kurumsal politikadır; kişisel kurulumda veri sorumlusu kullanıcının kendisidir.
+    const own = pair('anthropic').filter((c) => c.provider.id === 'anthropic');
+    return own.length > 0
+      ? { ok: true, dataClass, candidates: own, flags: ['personal'], notices: [] }
       : { ok: false, code: 'AI_POLICY_NO_PROVIDER' };
   }
 

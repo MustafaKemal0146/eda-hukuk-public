@@ -31,7 +31,7 @@ export interface InProcessYargiOptions {
 
 export interface InProcessYargi {
   /** `createYargiMcpClient({ fetch })` için: istek süreç içinde MCP işleyicisine gider. */
-  readonly fetch: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  readonly fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   /** İstemci URL'si (yalnız biçim için; ağa çıkmaz). */
   readonly url: string;
 }
@@ -50,8 +50,8 @@ export function createInProcessYargi(opts: InProcessYargiOptions): InProcessYarg
   });
   return {
     url: 'http://yargi-mcp.local/mcp',
-    fetch: (url, init) =>
-      handler.fetch(new Request(url, init), {
+    fetch: (input, init) =>
+      handler.fetch(new Request(input, init), {
         authInfo: { token: 'local', clientId: 'kisisel', scopes: [] },
       }),
   };

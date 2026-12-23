@@ -75,7 +75,7 @@ export interface RegeneratedTurnRecord {
 }
 
 export interface ChatPersistence {
-  readonly kind: 'pg' | 'memory';
+  readonly kind: 'pg' | 'memory' | 'sqlite';
   create(actor: ChatActor, id: string): Promise<void>;
   list(actor: ChatActor): Promise<ChatSummary[]>;
   /** Sohbeti ve mesajlarını siler (yalnız sahibi); yasal saklamadaki dosyanın sohbeti silinmez. */
@@ -109,7 +109,11 @@ export class ActiveTurns {
   }
 }
 
-type MemoryRecord = {
+/**
+ * Kalıcı sohbet kaydı (depodan bağımsız). Bellek ve SQLite depoları aynı geçiş işlevlerini
+ * (`applyTurn`, `applyReplace`, `sessionOf`) kullanır: düzenleme/yeniden üretim kırpması tek yerdedir.
+ */
+export type ChatRecord = {
   id: string;
   createdAt: number;
   title: string | null;
@@ -120,10 +124,78 @@ type MemoryRecord = {
   llmCounts: Map<string, number>;
 };
 
+export function emptyRecord(id: string, createdAt: number): ChatRecord {
+  return { id, createdAt, title: null, ui: [], llm: [], sources: [], llmCounts: new Map() };
+}
+
+export function sessionOf(
+  r: ChatRecord,
+  dataClass: ChatSession['dataClass'] = 'client',
+): ChatSession {
+  const last = r.ui.findLast((m) => m.role === 'assistant');
+  return {
+    id: r.id,
+    title: r.title,
+    dataClass,
+    ui: [...r.ui],
+    llm: [...r.llm],
+    sources: [...r.sources],
+    lastAssistant: last ? { messageId: last.id, llmCount: r.llmCounts.get(last.id) ?? 0 } : null,
+    llmCounts: new Map(r.llmCounts),
+  };
+}
+
+/** Turu kayda uygular (yerinde). Düzenlemede hedef kullanıcı mesajı ve sonrası düşer. */
+export function applyTurn(r: ChatRecord, turn: TurnRecord): void {
+  const from = turn.replaceFromMessageId ?? null;
+  if (from !== null) {
+    // Düzenleme: hedef kullanıcı mesajı ve sonrası düşer; kesilen yanıtların transkript katkısı kırpılır.
+    const index = r.ui.findIndex((m) => m.id === from && m.role === 'user');
+    if (index !== -1) {
+      const cut = r.ui.splice(index);
+      let contribution = 0;
+      for (const m of cut) {
+        if (m.role !== 'assistant') continue;
+        contribution += r.llmCounts.get(m.id) ?? 0;
+        r.llmCounts.delete(m.id);
+      }
+      if (contribution > 0) r.llm.splice(r.llm.length - contribution, contribution);
+    }
+  }
+  r.title = turn.title ?? r.title;
+  r.ui.push(turn.userMessage);
+  if (turn.assistantMessage) {
+    r.ui.push(turn.assistantMessage);
+    r.llmCounts.set(turn.assistantMessage.id, turn.llm.length);
+  }
+  r.llm.push(...turn.llm);
+  r.sources.push(...turn.newSources);
+}
+
+/** Yeniden üretimi kayda uygular (yerinde); hedef bulunamazsa `false`. */
+export function applyReplace(
+  r: ChatRecord,
+  targetMessageId: string,
+  turn: RegeneratedTurnRecord,
+): boolean {
+  const index = r.ui.findIndex((m) => m.id === targetMessageId && m.role === 'assistant');
+  if (index === -1) return false;
+  // Hedef yanıtın transkript katkısı düşülür; yeni tur sona eklenir.
+  const contribution = r.llmCounts.get(targetMessageId) ?? 0;
+  if (contribution > 0) r.llm.splice(r.llm.length - contribution, contribution);
+  r.llmCounts.delete(targetMessageId);
+  // Yerinde üzerine yazma: mesaj kimliği korunur, kaynak etiketleri değişmez.
+  r.ui.splice(index, 1, turn.assistantMessage);
+  r.llmCounts.set(turn.assistantMessage.id, turn.llm.length);
+  r.llm.push(...turn.llm);
+  r.sources.push(...turn.newSources);
+  return true;
+}
+
 /** Kimliksiz dilim ve testler için; süreç yeniden başlarsa sohbetler silinir. */
 export class MemoryChatPersistence implements ChatPersistence {
   readonly kind = 'memory' as const;
-  readonly #items = new Map<string, MemoryRecord>();
+  readonly #items = new Map<string, ChatRecord>();
   readonly #max: number;
 
   constructor(max = 200) {
@@ -135,15 +207,7 @@ export class MemoryChatPersistence implements ChatPersistence {
       const oldest = [...this.#items.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
       if (oldest) this.#items.delete(oldest.id);
     }
-    this.#items.set(id, {
-      id,
-      createdAt: Date.now(),
-      title: null,
-      ui: [],
-      llm: [],
-      sources: [],
-      llmCounts: new Map(),
-    });
+    this.#items.set(id, emptyRecord(id, Date.now()));
   }
 
   async remove(_actor: ChatActor, id: string): Promise<'deleted' | 'not_found' | 'legal_hold'> {
@@ -159,46 +223,12 @@ export class MemoryChatPersistence implements ChatPersistence {
 
   async load(_actor: ChatActor, id: string): Promise<ChatSession | null> {
     const r = this.#items.get(id);
-    if (!r) return null;
-    const last = r.ui.findLast((m) => m.role === 'assistant');
-    return {
-      id: r.id,
-      title: r.title,
-      dataClass: 'client',
-      ui: [...r.ui],
-      llm: [...r.llm],
-      sources: [...r.sources],
-      lastAssistant: last ? { messageId: last.id, llmCount: r.llmCounts.get(last.id) ?? 0 } : null,
-      llmCounts: new Map(r.llmCounts),
-    };
+    return r ? sessionOf(r) : null;
   }
 
   async saveTurn(_actor: ChatActor, id: string, turn: TurnRecord): Promise<void> {
     const r = this.#items.get(id);
-    if (!r) return;
-    const from = turn.replaceFromMessageId ?? null;
-    if (from !== null) {
-      // Düzenleme: hedef kullanıcı mesajı ve sonrası düşer; kesilen yanıtların transkript katkısı kırpılır.
-      const index = r.ui.findIndex((m) => m.id === from && m.role === 'user');
-      if (index !== -1) {
-        const cut = r.ui.splice(index);
-        let contribution = 0;
-        for (const m of cut) {
-          if (m.role !== 'assistant') continue;
-          contribution += r.llmCounts.get(m.id) ?? 0;
-          r.llmCounts.delete(m.id);
-        }
-        if (contribution > 0) r.llm.splice(r.llm.length - contribution, contribution);
-      }
-    }
-    r.title = turn.title ?? r.title;
-    r.ui.push(turn.userMessage);
-    if (turn.assistantMessage) {
-      r.ui.push(turn.assistantMessage);
-      r.llmCounts.set(turn.assistantMessage.id, turn.llm.length);
-    }
-    r.llm.push(...turn.llm);
-    r.sources.push(...turn.newSources);
+    if (r) applyTurn(r, turn);
   }
 
   async replaceTurn(
@@ -208,17 +238,6 @@ export class MemoryChatPersistence implements ChatPersistence {
     turn: RegeneratedTurnRecord,
   ): Promise<void> {
     const r = this.#items.get(id);
-    if (!r) return;
-    const index = r.ui.findIndex((m) => m.id === targetMessageId && m.role === 'assistant');
-    if (index === -1) return;
-    // Hedef yanıtın transkript katkısı düşülür; yeni tur sona eklenir.
-    const contribution = r.llmCounts.get(targetMessageId) ?? 0;
-    if (contribution > 0) r.llm.splice(r.llm.length - contribution, contribution);
-    r.llmCounts.delete(targetMessageId);
-    // Yerinde üzerine yazma: mesaj kimliği korunur, kaynak etiketleri değişmez.
-    r.ui.splice(index, 1, turn.assistantMessage);
-    r.llmCounts.set(turn.assistantMessage.id, turn.llm.length);
-    r.llm.push(...turn.llm);
-    r.sources.push(...turn.newSources);
+    if (r) applyReplace(r, targetMessageId, turn);
   }
 }
