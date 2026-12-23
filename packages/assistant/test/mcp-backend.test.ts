@@ -1,8 +1,8 @@
 // paralel araç çağrılarında SOURCE_BUSY sınırlı bekleme ile bir kez yeniden denenir.
 import { SourceError } from '@eda/ai';
 import type { McpResult, YargiMcpClient } from '@eda/ai/mcp';
-import { createMcpBackend, strictPhrase } from '../src/chat/mcp-backend.ts';
 import { describe, expect, it } from 'vitest';
+import { createMcpBackend, strictPhrase } from '../src/chat/mcp-backend.ts';
 
 type Reply = McpResult<unknown>;
 

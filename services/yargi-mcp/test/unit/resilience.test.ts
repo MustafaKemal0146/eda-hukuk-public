@@ -1,7 +1,7 @@
 // @tk TK-28
 // KK-021-13 (token kovası, 429), KK-021-14 (devre kesici, bayat sonuç, WAF), KK-021-15 (tek uçuş, sorgu
 // metni önbellekte yok), KK-P11-13 (valkey-cache yokken canlı çağrı yok). Ağ geçidi ve araç akışı
-// bellek ikizleriyle (test/memory-state.ts); Lua uygulaması test/integration'da gerçek valkey-cache'e
+// bellek ikizleriyle (src/resilience/memory.ts); Lua uygulaması test/integration'da gerçek valkey-cache'e
 // karşı aynı senaryolarla doğrulanır. Sahte saat; portal yanıtları sentetiktir (ağsız).
 import { describe, expect, it } from 'vitest';
 import { defaultSourcesConfig } from '../../src/config/sources.ts';

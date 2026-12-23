@@ -1,23 +1,20 @@
-// Ağsız birim testleri için dayanıklılık durumu ikizleri (yalnız test; üretimde süreç içi yedek yoktur).
+// Süreç içi dayanıklılık durumu (kova, kesici, önbellek, tek uçuş kilidi). İki kullanım: ağsız birim
+// testleri ve TEK SÜREÇLİ kişisel uygulama (`inprocess.ts`; replika olmadığından paylaşılan durum gerekmez).
+// Çok replikalı kurumsal kurulumda yalnız valkey-cache uygulaması kullanılır (`state.ts`, fail-closed).
 // Kabul kuralları 021 §5.10 / §5.11 ile aynıdır; Lua uygulamasının kendisi gerçek valkey-cache'e karşı
-// test/integration altında doğrulanır. `fail` bayrağı valkey-cache kesintisini taklit eder.
+// test/integration altında doğrulanır. `Outage.down` valkey-cache kesintisini taklit eder (yalnız test).
 import { MCP_PRIORITIES, type McpPriority } from '@eda/contracts/mcp';
-import type { SourcesConfig } from '../src/config/sources.ts';
+import type { SourcesConfig } from '../config/sources.ts';
 import {
   BREAKER_MIN_REQUESTS,
   type BreakerSnapshot,
   type BreakerState,
   type BreakerStore,
-} from '../src/resilience/breaker.ts';
-import type { ResultCache, SharedEntry } from '../src/resilience/cache.ts';
-import type {
-  BucketSnapshot,
-  RateLimiter,
-  TakeParams,
-  TakeResult,
-} from '../src/resilience/rate-limit.ts';
-import type { FlightLock } from '../src/resilience/single-flight.ts';
-import type { ResilienceState } from '../src/resilience/state.ts';
+} from './breaker.ts';
+import type { ResultCache, SharedEntry } from './cache.ts';
+import type { BucketSnapshot, RateLimiter, TakeParams, TakeResult } from './rate-limit.ts';
+import type { FlightLock } from './single-flight.ts';
+import type { ResilienceState } from './state.ts';
 
 export class Outage {
   down = false;

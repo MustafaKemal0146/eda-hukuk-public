@@ -34,7 +34,10 @@ export type App = {
   verify: JwtVerifier;
 };
 
-export async function createApp(opts: AppOptions): Promise<App> {
+/** Ağ geçidi, araç bağımlılıkları ve MCP işleyicisi (JWT ve HTTP rotası hariç). */
+export type CoreOptions = Omit<AppOptions, 'publicKeyPem' | 'audience'>;
+
+export function createCore(opts: CoreOptions): { handler: McpHttpHandler; deps: ToolDeps } {
   const cfg = opts.cfg ?? defaultSourcesConfig();
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -70,6 +73,11 @@ export async function createApp(opts: AppOptions): Promise<App> {
       onerror: () => opts.logger.warn({ event: 'dependency.degraded', scope: 'mcp_handler' }),
     },
   );
+  return { handler, deps };
+}
+
+export async function createApp(opts: AppOptions): Promise<App> {
+  const { handler, deps } = createCore(opts);
   const verify = await createJwtVerifier({
     publicKeyPem: opts.publicKeyPem,
     audience: opts.audience,

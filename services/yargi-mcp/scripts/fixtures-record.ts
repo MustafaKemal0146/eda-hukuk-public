@@ -6,12 +6,12 @@ import { createLogger } from '@eda/observability/logger';
 import { defaultSourcesConfig } from '../src/config/sources.ts';
 import { createFetchTransport } from '../src/http/fetch.ts';
 import { createRecordingTransport } from '../src/http/fixtures.ts';
+import { memoryState } from '../src/resilience/memory.ts';
 import { UpstreamGateway } from '../src/sources/gateway.ts';
 import { type CallCtx, createToolDeps } from '../src/tools/context.ts';
 import { getDecision } from '../src/tools/get-decision.ts';
 import { getLegislationLive, searchLegislationLive } from '../src/tools/legislation.ts';
 import { searchDecisions } from '../src/tools/search-decisions.ts';
-import { memoryState } from '../test/memory-state.ts';
 
 const ROOT = fileURLToPath(new URL('../test/fixtures/', import.meta.url));
 const USER_AGENT = 'EDA-Hukuk-Kaynak-Istemcisi/1.0 (+https://eda.localhost/guvenlik)';

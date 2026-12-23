@@ -11,9 +11,9 @@ import { type App, createApp } from '../src/app.ts';
 import { defaultSourcesConfig, type SourcesConfig } from '../src/config/sources.ts';
 import type { Transport, UpstreamRequest, UpstreamResponse } from '../src/http/fetch.ts';
 import { createReplayTransport } from '../src/http/fixtures.ts';
+import { type MemoryState, memoryState } from '../src/resilience/memory.ts';
 import { UpstreamGateway } from '../src/sources/gateway.ts';
 import { type CallCtx, createToolDeps, type ToolDeps } from '../src/tools/context.ts';
-import { type MemoryState, memoryState } from './memory-state.ts';
 
 export const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
 export const CTX: CallCtx = { org: 'sys', priority: 'interactive', cacheScope: 'shared' };
