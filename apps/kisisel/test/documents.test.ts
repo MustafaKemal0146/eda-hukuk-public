@@ -106,6 +106,21 @@ describe('dilekçe API', () => {
     expect(list.items.map((i) => i.id)).toEqual([d.id]);
   });
 
+  it('sohbet yanıtındaki kaynak listesi başlık + madde listesi olarak gelir (künye metniyle)', async () => {
+    const { req, json } = setup();
+    // Sohbet ekranının gönderdiği biçim: gövde + boş satır + "## Dayanılan kaynaklar" + madde satırları.
+    const markdown =
+      'Talep yerindedir (Y. 3. HD 2024/1234 E.).\n\n## Dayanılan kaynaklar\n- Y. 3. HD 2024/1234 E. — Yargıtay 3. Hukuk Dairesi\n- TBK m. 352\n';
+    const d = (await (
+      await req('/api/belgeler', json('POST', { baslik: 'x', markdown }))
+    ).json()) as {
+      belge: { content: { content: { type: string; content?: unknown[] }[] }[] };
+    };
+    const nodes = d.belge.content.map((s) => s.content[0]);
+    expect(nodes.map((n) => n?.type)).toEqual(['paragraph', 'heading', 'bulletList']);
+    expect(nodes[2]?.content).toHaveLength(2);
+  });
+
   it('boş dilekçe ve başlık değişikliği; eski sürümle kayıt çakışma verir', async () => {
     const { req, json } = setup();
     const d = (await (await req('/api/belgeler', json('POST', {}))).json()) as {
