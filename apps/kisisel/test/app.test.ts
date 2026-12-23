@@ -1,6 +1,7 @@
 // Kişisel uygulama sunucusu: yerel erişim kapıları (Host, Origin), anahtar ayarı (anahtar asla geri
 // dönmez), sohbet uçları (mock sağlayıcıyla uçtan uca tur, SQLite'ta kalıcılık), süreç içi yargi-mcp
 // bağlantısı ve statik arayüz sunumu. Veri sentetiktir.
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,9 +10,11 @@ import { createLogger } from '@eda/observability/logger';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
+import { inlineScriptHashes } from '../src/csp.ts';
 import { createChatDeps, inProcessMcp } from '../src/deps.ts';
 import { type KeyVerifier, Settings } from '../src/settings.ts';
 import { DB_FILE, Store } from '../src/store.ts';
+import { ApiError, createApi } from '../ui/src/lib/api.ts';
 
 const PORT = 8790;
 const BASE = `http://localhost:${PORT}`;
@@ -82,6 +85,7 @@ function setup(
     verifyKey: opts.verify ?? (async () => 'ok'),
     logger,
     version: '0.0.0-test',
+    dataDir: opts.dataDir ?? '/yok',
     uiDir: opts.uiDir ?? null,
     uuid,
   });
@@ -117,23 +121,30 @@ describe('yerel erişim kapıları', () => {
     expect((await app.request(`${BASE}/api/durum`)).status).toBe(200);
   });
 
-  it('durum değiştiren istek Origin olmadan veya yabancı Origin ile 403', async () => {
+  it('başka siteden gelen durum değiştiren istek 403 (Origin veya Sec-Fetch-Site)', async () => {
     const { req } = setup();
-    expect((await req('/api/sohbetler', { method: 'POST' })).status).toBe(403);
-    const r = await req('/api/sohbetler', {
-      method: 'POST',
-      headers: { origin: 'https://kotu.example' },
-    });
+    const post = (headers: Record<string, string>) =>
+      req('/api/sohbetler', { method: 'POST', headers });
+    const r = await post({ origin: 'https://kotu.example' });
     expect(r.status).toBe(403);
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe('AUTH_FORBIDDEN');
-    expect((await req('/api/sohbetler', { method: 'POST', headers: ORIGIN })).status).toBe(201);
+    expect((await post({ origin: 'null' })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': 'same-site' })).status).toBe(403);
+    expect((await post({ ...ORIGIN, 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    // Aynı kökenli tarayıcı isteği: Chromium PUT/DELETE'te Origin yazmayabilir, Sec-Fetch-Site yazar.
+    expect((await post({ 'sec-fetch-site': 'same-origin' })).status).toBe(201);
+    expect((await post(ORIGIN)).status).toBe(201);
+    // Tarayıcı dışı yerel istemci (curl, MCP): köken başlığı yok.
+    expect((await post({})).status).toBe(201);
   });
 
   it('güvenlik başlıkları her yanıtta', async () => {
     const r = await setup().req('/api/durum');
     expect(r.headers.get('x-frame-options')).toBe('DENY');
     expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    expect(r.headers.get('referrer-policy')).toBe('no-referrer');
+    // no-referrer tarayıcıda aynı kökenli isteklere `Origin: null` yazdırır (Origin denetimi kırılır).
+    expect(r.headers.get('referrer-policy')).toBe('same-origin');
   });
 });
 
@@ -353,14 +364,58 @@ describe('arayüz sunumu', () => {
     writeFileSync(join(dir, '_next', 'a.js'), 'console.log(1)');
     writeFileSync(join(dir, 'ayarlar.html'), '<html>ayarlar</html>');
     writeFileSync(join(root, 'gizli.txt'), 'gizli');
-    const { req } = setup({ uiDir: dir });
+    // Klasör sondaki ayırıcıyla da verilebilir (main.ts `…/out/` verir).
+    const { req } = setup({ uiDir: `${dir}/` });
     const home = await req('/');
     expect(await home.text()).toBe('<html>ana</html>');
     expect(home.headers.get('content-type')).toContain('text/html');
     expect(await (await req('/ayarlar')).text()).toBe('<html>ayarlar</html>');
     const js = await req('/_next/a.js');
     expect(js.headers.get('cache-control')).toContain('immutable');
+    expect(js.headers.get('content-type')).toContain('text/javascript');
+    expect(await js.text()).toBe('console.log(1)');
     expect(await (await req('/bilinmeyen/yol')).text()).toBe('<html>ana</html>');
     expect(await (await req('/..%2Fgizli.txt')).text()).toBe('<html>ana</html>');
+  });
+
+  it('CSP: HTML satır içi betiklerin özetini taşır, diğer yanıtlar katı politika alır', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'eda-ui-'));
+    dirs.push(root);
+    const html =
+      '<html><script src="/_next/x.js"></script><script>self.__next_f.push([1])</script></html>';
+    writeFileSync(join(root, 'index.html'), html);
+    const { req } = setup({ uiDir: root });
+    const csp = (await req('/')).headers.get('content-security-policy') ?? '';
+    const hash = createHash('sha256').update('self.__next_f.push([1])').digest('base64');
+    expect(csp).toContain(`script-src 'self' 'sha256-${hash}'`);
+    expect(csp.split(';')[0]).not.toContain('unsafe-inline');
+    const api = (await req('/api/durum')).headers.get('content-security-policy') ?? '';
+    expect(api.split(';')[0]).toBe("script-src 'self'");
+    expect(inlineScriptHashes('<script src="a.js"></script><script></script>')).toEqual([]);
+  });
+
+  it('arayüz istemcisi sunucu sözleşmesiyle uyumlu (aynı kökenli tarayıcı isteği gibi)', async () => {
+    const { req } = setup();
+    const api = createApi(async (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set('sec-fetch-site', 'same-origin');
+      return req(String(input), { ...init, headers });
+    });
+    const d0 = await api.durum();
+    expect(d0.anahtar.configured).toBe(false);
+    expect(d0.veriKlasoru).toBe('/yok');
+    expect(await api.saveKey('yanlis')).toEqual({ ok: false, neden: 'bicim' });
+    expect(await api.saveKey(KEY)).toEqual({ ok: true, dogrulandi: true });
+    expect((await api.durum()).anahtar).toEqual({ configured: true, last4: KEY.slice(-4) });
+    const { id } = await api.createConversation();
+    expect((await api.loadConversation(id)).messages).toEqual([]);
+    expect(await api.listConversations()).toEqual([]);
+    await api.stopTurn(id, crypto.randomUUID());
+    await api.deleteConversation(id);
+    const err = await api.loadConversation(id).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(404);
+    await api.removeKey();
+    expect((await api.durum()).anahtar.configured).toBe(false);
   });
 });

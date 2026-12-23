@@ -33,6 +33,7 @@ const app = createKisiselApp({
   verifyKey: anthropicKeyVerifier(),
   logger,
   version: pkg.version,
+  dataDir: config.dataDir,
   uiDir: existsSync(uiDir) ? uiDir : null,
   uuid,
 });

@@ -5,6 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./citation-tags": "./src/citation-tags/index.ts",
     "./courts": "./src/courts/index.ts",
     "./deadline-engine": "./src/deadline-engine/index.ts",
     "./holidays": "./src/holidays/index.ts",

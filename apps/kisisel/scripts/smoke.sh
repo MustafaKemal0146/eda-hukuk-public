@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Kişisel uygulama duman testi (CI ve yerel): derlenmiş arayüzle gerçek süreci başlatır, HTTP
+# yüzeyini dışarıdan denetler. Önkoşul: `pnpm --filter @eda/kisisel-ui build`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PORT="${EDA_PORT:-8790}"
+BASE="http://127.0.0.1:${PORT}"
+DATA_DIR="$(mktemp -d)"
+LOG="${DATA_DIR}/sunucu.log"
+
+EDA_DATA_DIR="${DATA_DIR}/veri" EDA_PORT="${PORT}" EDA_NO_BROWSER=1 node src/main.ts >"${LOG}" 2>&1 &
+PID=$!
+trap 'kill "${PID}" 2>/dev/null || true' EXIT
+
+for _ in $(seq 1 50); do
+  curl -fsS "${BASE}/api/durum" >/dev/null 2>&1 && break
+  sleep 0.2
+done
+
+fail() {
+  echo "HATA: $*" >&2
+  cat "${LOG}" >&2
+  exit 1
+}
+
+curl -fsS "${BASE}/api/durum" | grep -q '"configured":false' || fail "durum yanıtı beklenmedik"
+
+headers="$(curl -sS -D - -o "${DATA_DIR}/index.html" "${BASE}/")"
+grep -q 'E.D.A. Hukuk' "${DATA_DIR}/index.html" || fail "arayüz sunulmadı (ui/out derlendi mi?)"
+grep -qi "^content-security-policy: script-src 'self' 'sha256-" <<<"${headers}" || fail "HTML CSP özetleri yok"
+grep -qi 'unsafe-inline' <<<"$(grep -i '^content-security-policy' <<<"${headers}" | cut -d';' -f1)" \
+  && fail "betiklerde unsafe-inline var"
+
+chunk="$(grep -o '/_next/static/[^"]*\.js' "${DATA_DIR}/index.html" | head -n 1)"
+[ -n "${chunk}" ] || fail "betik parçası bulunamadı"
+curl -fsS -D - -o /dev/null "${BASE}${chunk}" | grep -qi '^content-type: text/javascript' \
+  || fail "statik betik yanlış türle sunuldu"
+
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://kotu.example' "${BASE}/api/sohbetler")"
+[ "${code}" = "403" ] || fail "başka siteden istek reddedilmedi (${code})"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: kotu.example' "${BASE}/api/durum")"
+[ "${code}" = "421" ] || fail "yabancı Host reddedilmedi (${code})"
+
+perm="$(stat -c '%a' "${DATA_DIR}/veri")"
+[ "${perm}" = "700" ] || fail "veri klasörü izni ${perm}"
+
+echo "Kişisel uygulama duman testi geçti (${BASE})."

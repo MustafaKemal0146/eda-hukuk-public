@@ -1,0 +1,118 @@
+// Kişisel sunucunun yerel API'si (apps/kisisel/src/app.ts). Aynı kökenden çağrılır; tarayıcı POST,
+// PUT ve DELETE isteklerinde Origin başlığını kendisi ekler (sunucu Origin denetimi bunu ister).
+import type { EdaUIMessage } from './chat-types.ts';
+
+export type KeyStatus = { configured: false } | { configured: true; last4: string };
+
+export type Durum = {
+  surum: string;
+  anahtar: KeyStatus;
+  /** Verilerin durduğu klasör (yalnız bilgi). */
+  veriKlasoru: string;
+};
+
+export type ConversationListItem = {
+  id: string;
+  title: string | null;
+  createdAt: string;
+};
+
+export type LoadedConversation = {
+  id: string;
+  title: string | null;
+  messages: EdaUIMessage[];
+};
+
+export type SaveKeyResult =
+  | { ok: true; dogrulandi: boolean }
+  | { ok: false; neden: 'bicim' | 'gecersiz' };
+
+/** Sunucunun hata zarfından okunan, arayüzde gösterilebilir hata. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(status: number, code: string | null, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+type Fetch = typeof fetch;
+
+/** Hata zarfı `{ error: { code, message } }` biçimindedir; okunamazsa genel ileti döner. */
+export async function errorOf(res: Response): Promise<ApiError> {
+  let code: string | null = null;
+  let message = 'Beklenmeyen bir sorun oluştu. Lütfen tekrar deneyin.';
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown; message?: unknown } };
+    if (typeof body.error?.code === 'string') code = body.error.code;
+    if (typeof body.error?.message === 'string' && body.error.message !== '') {
+      message = body.error.message;
+    }
+  } catch {
+    // gövde JSON değil: genel ileti kalır
+  }
+  return new ApiError(res.status, code, message);
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) throw await errorOf(res);
+  return (await res.json()) as T;
+}
+
+export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
+  const send = (path: string, init?: RequestInit) =>
+    f(path, { credentials: 'same-origin', cache: 'no-store', ...init });
+  const body = (value: unknown): RequestInit => ({
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(value),
+  });
+  return {
+    durum: async () => json<Durum>(await send('/api/durum')),
+
+    saveKey: async (key: string): Promise<SaveKeyResult> => {
+      const res = await send('/api/ayarlar/anahtar', { method: 'PUT', ...body({ apiKey: key }) });
+      if (res.status === 422) {
+        const b = (await res.json().catch(() => null)) as { neden?: unknown } | null;
+        if (b?.neden === 'bicim' || b?.neden === 'gecersiz') return { ok: false, neden: b.neden };
+        throw await errorOf(res);
+      }
+      const ok = await json<{ dogrulandi: boolean }>(res);
+      return { ok: true, dogrulandi: ok.dogrulandi };
+    },
+
+    removeKey: async () => {
+      const res = await send('/api/ayarlar/anahtar', { method: 'DELETE' });
+      if (!res.ok) throw await errorOf(res);
+    },
+
+    createConversation: async () =>
+      json<{ id: string }>(await send('/api/sohbetler', { method: 'POST' })),
+
+    listConversations: async () =>
+      (await json<{ items: ConversationListItem[] }>(await send('/api/sohbetler'))).items,
+
+    loadConversation: async (id: string) =>
+      json<LoadedConversation>(await send(`/api/sohbetler/${encodeURIComponent(id)}`)),
+
+    deleteConversation: async (id: string) => {
+      const res = await send(`/api/sohbetler/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    stopTurn: async (id: string, messageId: string) => {
+      await send(`/api/sohbetler/${encodeURIComponent(id)}/durdur`, {
+        method: 'POST',
+        ...body({ messageId }),
+      });
+    },
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+
+export const turnUrl = (conversationId: string) =>
+  `/api/sohbetler/${encodeURIComponent(conversationId)}/mesajlar`;

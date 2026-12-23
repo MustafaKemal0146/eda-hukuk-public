@@ -2,6 +2,7 @@
 # Kural: tam sürüm. ^ ~ * latest YASAK. Yeni giriş öncesi 004 §4 sürüm doğrulama yordamı.
 packages:
   - apps/*
+  - apps/kisisel/ui
   - packages/*
   - services/yargi-mcp
   - services/doc-engine

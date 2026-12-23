@@ -1,0 +1,33 @@
+{
+  "name": "@eda/kisisel-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-sdk/react": "catalog:",
+    "@base-ui/react": "catalog:",
+    "@eda/contracts": "workspace:*",
+    "@eda/legal": "workspace:*",
+    "@eda/ui": "workspace:*",
+    "ai": "catalog:",
+    "next": "catalog:react",
+    "react": "catalog:react",
+    "react-dom": "catalog:react",
+    "streamdown": "catalog:"
+  },
+  "devDependencies": {
+    "@eda/config": "workspace:*",
+    "@tailwindcss/postcss": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:react",
+    "@types/react-dom": "catalog:react",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -43,6 +43,24 @@ jobs:
       - name: Birim testleri
         run: pnpm turbo run test --filter='!eda-doc-engine' --continue
 
+  kisisel:
+    name: Kişisel uygulama (derleme ve duman testi)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: pnpm (packageManager sürümü)
+        run: corepack enable && corepack install
+      - name: Bağımlılıklar
+        run: pnpm install --frozen-lockfile
+      - name: Arayüz derlemesi (statik)
+        run: pnpm --filter @eda/kisisel-ui build
+      - name: Duman testi (gerçek süreç, HTTP yüzeyi)
+        run: bash apps/kisisel/scripts/smoke.sh
+
   doc-engine:
     name: Belge motoru (Python)
     runs-on: ubuntu-latest

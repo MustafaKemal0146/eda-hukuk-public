@@ -1,7 +1,10 @@
 // Kişisel uygulamanın HTTP yüzeyi (Hono). Tek kullanıcı, yalnız 127.0.0.1: hesap, oturum ve büro yoktur.
 // Koruma iki katmandır: (1) Host başlığı yalnız localhost/127.0.0.1 (DNS yeniden bağlama saldırısına karşı),
-// (2) durum değiştiren her istekte Origin uygulamanın kendi adresi olmalı (başka sitenin tarayıcı
-// üzerinden istek atmasına karşı). Arayüz aynı süreçten statik dosya olarak sunulur.
+// (2) durum değiştiren istekte tarayıcı başka bir siteden geldiğini söylüyorsa red (CSRF'e karşı):
+// `Origin` varsa uygulamanın kendi adresi, `Sec-Fetch-Site` varsa `same-origin`/`none` olmalı. Tarayıcı
+// siteler arası istekte bu başlıklardan en az birini her zaman yazar; aynı kökenli PUT/DELETE'te Origin
+// yazmayabilir (Chromium), bu yüzden yalnız Origin'e dayanılmaz. İkisi de yoksa istek tarayıcı dışı
+// yerel bir istemcidendir (curl, MCP istemcisi). Arayüz aynı süreçten statik dosya olarak sunulur.
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { type ChatDeps, runTurn, stopTurn } from '@eda/assistant/chat/turn';
@@ -10,6 +13,7 @@ import { ChatStopRequest, ChatTurnRequest } from '@eda/contracts/stream';
 import type { EdaLogger } from '@eda/observability/logger';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { cspForHtml, STRICT_CSP } from './csp.ts';
 import { type KeyVerifier, Settings } from './settings.ts';
 
 export const ACTOR = { orgId: 'kisisel', userId: 'kisisel' } as const;
@@ -23,6 +27,8 @@ export interface KisiselAppDeps {
   readonly verifyKey: KeyVerifier;
   readonly logger: EdaLogger;
   readonly version: string;
+  /** Verilerin durduğu klasör (arayüzde bilgi olarak gösterilir). */
+  readonly dataDir: string;
   /** Derlenmiş arayüzün klasörü (`ui/out`); yoksa yalnız API sunulur. */
   readonly uiDir?: string | null;
   readonly uuid: () => string;
@@ -75,11 +81,25 @@ const CONTENT_TYPES: Record<string, string> = {
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer',
+  // `no-referrer` OLMAZ: tarayıcı o zaman aynı kökenli POST/PUT/DELETE isteklerinde `Origin: null`
+  // gönderir ve Origin denetimi uygulamanın kendi isteklerini reddeder (Fetch §3.1 Origin başlığı).
+  // `same-origin`: kendi kökenine gerçek Origin, dış sitelere hiçbir yönlendiren bilgisi gitmez.
+  'Referrer-Policy': 'same-origin',
   'Cross-Origin-Opener-Policy': 'same-origin',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
+
+const CSP = 'Content-Security-Policy';
+
+/** Tarayıcının bildirdiği köken bilgisi uygulamanın kendisi mi (veya tarayıcı dışı istemci mi). */
+export function sameSite(
+  origin: string | undefined,
+  fetchSite: string | undefined,
+  origins: ReadonlySet<string>,
+): boolean {
+  if (origin !== undefined && !origins.has(origin)) return false;
+  if (fetchSite !== undefined && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
+  return true;
+}
 
 export function createKisiselApp(deps: KisiselAppDeps): Hono {
   const app = new Hono();
@@ -92,8 +112,7 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     if (!hosts.has(host)) return c.text('Yalnız bu bilgisayardan erişilebilir.', 421);
     const method = c.req.method;
     if (method !== 'GET' && method !== 'HEAD') {
-      const origin = c.req.header('origin');
-      if (origin === undefined || !origins.has(origin)) {
+      if (!sameSite(c.req.header('origin'), c.req.header('sec-fetch-site'), origins)) {
         deps.logger.warn({ event: 'http.origin_rejected' });
         return c.json(
           toEnvelope(new AppError('AUTH_FORBIDDEN', { reason: 'origin_mismatch' }), deps.uuid()),
@@ -103,6 +122,8 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     }
     await next();
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.header(k, v);
+    // HTML yanıtı kendi özetli politikasını yazar; diğer her yanıt katı politikayı alır.
+    if (!c.res.headers.has(CSP)) c.header(CSP, STRICT_CSP);
   });
 
   app.onError((err, c) => {
@@ -118,7 +139,11 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
   // ---- durum ve ayarlar
   app.get('/api/durum', (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json({ surum: deps.version, anahtar: deps.settings.keyStatus() });
+    return c.json({
+      surum: deps.version,
+      anahtar: deps.settings.keyStatus(),
+      veriKlasoru: deps.dataDir,
+    });
   });
 
   app.put('/api/ayarlar/anahtar', async (c) => {
@@ -190,10 +215,23 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
   // ---- arayüz (statik dışa aktarım)
   const uiDir = deps.uiDir ?? null;
   if (uiDir !== null) {
-    const root = normalize(uiDir) + sep;
+    // Sondaki ayırıcı atılır: `…/out/` verilse de kök `…/out/` + tek ayırıcı olur.
+    const base = normalize(uiDir).replace(/[\\/]+$/, '');
+    const root = base + sep;
+    const htmlCsp = new Map<string, { mtimeMs: number; csp: string }>();
     const send = async (c: Context, file: string) => {
       const body = await readFile(file);
-      c.header('Content-Type', CONTENT_TYPES[extname(file)] ?? 'application/octet-stream');
+      const ext = extname(file);
+      c.header('Content-Type', CONTENT_TYPES[ext] ?? 'application/octet-stream');
+      if (ext === '.html') {
+        const { mtimeMs } = await stat(file);
+        let entry = htmlCsp.get(file);
+        if (entry?.mtimeMs !== mtimeMs) {
+          entry = { mtimeMs, csp: cspForHtml(body.toString('utf8')) };
+          htmlCsp.set(file, entry);
+        }
+        c.header(CSP, entry.csp);
+      }
       c.header(
         'Cache-Control',
         file.includes(`${sep}_next${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -204,8 +242,8 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       const path = decodeURIComponent(new URL(c.req.url).pathname);
       const candidates = [path, `${path}.html`, join(path, 'index.html')];
       for (const p of candidates) {
-        const file = normalize(join(uiDir, p));
-        if (!file.startsWith(root) && file !== normalize(uiDir)) continue;
+        const file = normalize(join(base, p));
+        if (!file.startsWith(root)) continue;
         try {
           if ((await stat(file)).isFile()) return await send(c, file);
         } catch {
@@ -213,7 +251,7 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
         }
       }
       // Tek sayfa uygulaması: bilinmeyen yol ana sayfaya düşer.
-      return send(c, join(uiDir, 'index.html'));
+      return send(c, join(base, 'index.html'));
     });
   }
 

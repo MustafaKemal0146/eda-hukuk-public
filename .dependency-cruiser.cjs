@@ -308,7 +308,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: ['(^|/)(dist|\\.next|generated|node_modules)/'] },
+    exclude: { path: ['(^|/)(dist|\\.next|generated|node_modules)/', '^apps/kisisel/ui/out/'] },
     tsPreCompilationDeps: true,
     preserveSymlinks: false,
     enhancedResolveOptions: {
