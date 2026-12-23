@@ -1,0 +1,60 @@
+# Sürekli entegrasyon: her PR'da ve main'e gönderimde lint, tip denetimi ve birim testleri.
+# Ağır entegrasyon (PostgreSQL/Valkey yığını) `integration` işinde, Docker ile koşar.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  node:
+    name: Lint, tip ve birim testleri
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: pnpm (packageManager sürümü)
+        run: corepack enable && corepack install
+      - name: Bağımlılıklar
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Tip denetimi
+        run: |
+          pnpm exec tsc --noEmit -p tsconfig.json
+          pnpm turbo run typecheck --filter='!eda-doc-engine'
+      - name: Birim testleri
+        run: pnpm turbo run test --filter='!eda-doc-engine' --continue
+
+  doc-engine:
+    name: Belge motoru (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/doc-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.24"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
