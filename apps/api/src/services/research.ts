@@ -1,5 +1,6 @@
 // Araştırma yüzeyi (Karar Arşivi + Mevzuat) bağımlılıkları. /: kimlik ve DB gelene dek
 // yalnız development/test'te kurulur; canlı kaynak paylaşılan yargi-mcp istemcisidir.
+import { isSliceEnv } from '@eda/contracts/config/env';
 import type { ApiConfig } from '../config/load.ts';
 import {
   createDecisionReader,
@@ -41,6 +42,6 @@ export function createResearchDeps(
   uuid: () => string,
 ): ResearchDeps | undefined {
   const edaEnv = config.env.EDA_ENV;
-  if (edaEnv !== 'development' && edaEnv !== 'test') return undefined;
+  if (!isSliceEnv(edaEnv)) return undefined;
   return buildResearchDeps(source, { uuid });
 }

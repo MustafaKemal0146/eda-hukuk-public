@@ -13,11 +13,22 @@ import type { RouteMeta } from '../routing/define-route.ts';
 /** Askıdaki kullanıcının da erişebildiği `any` uçları (P04a'da kayıtlı olanlar). */
 export const SUSPENDED_ALLOWED: ReadonlySet<string> = new Set(['GET /api/v1/me']);
 
+export interface VerificationGateOptions {
+  /**
+   * Kişisel kurulum (`EDA_ENV=personal`): tek yerel kullanıcı kendi bilgisayarında çalışır, meslek
+   * başvurusu yoktur; `pending_verification` doğrulanmış sayılır. Ret ve askı aynen uygulanır.
+   */
+  readonly personal?: boolean;
+}
+
 export function gateDecision(
   allow: RouteMeta['allowVerification'],
-  status: VerificationStatus,
+  rawStatus: VerificationStatus,
   routeKey: string,
+  opts: VerificationGateOptions = {},
 ): AppError | null {
+  const status: VerificationStatus =
+    opts.personal === true && rawStatus === 'pending_verification' ? 'verified' : rawStatus;
   if (status === 'suspended') {
     return allow === 'any' && SUSPENDED_ALLOWED.has(routeKey)
       ? null
@@ -30,12 +41,19 @@ export function gateDecision(
   return allow === 'pending' ? null : new AppError('AUTH_PENDING_VERIFICATION');
 }
 
-export function verificationGate(): MiddlewareHandler<SurfaceEnv> {
+export function verificationGate(
+  opts: VerificationGateOptions = {},
+): MiddlewareHandler<SurfaceEnv> {
   return async (c, next) => {
     const meta = c.get('routeMeta');
     const u = c.get('user');
     if (meta === undefined || u === undefined) return next();
-    const err = gateDecision(meta.allowVerification, u.verificationStatus, c.get('routeKey') ?? '');
+    const err = gateDecision(
+      meta.allowVerification,
+      u.verificationStatus,
+      c.get('routeKey') ?? '',
+      opts,
+    );
     if (err !== null) throw err;
     await next();
   };

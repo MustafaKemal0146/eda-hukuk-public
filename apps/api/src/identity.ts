@@ -19,6 +19,7 @@ import {
   valkeySecondaryStorage,
 } from './auth/index.ts';
 import { truncateIp } from './auth/net.ts';
+import { startPersonalSession } from './auth/personal.ts';
 import { valkeyDownloadTokenStore } from './clients/download-tokens.ts';
 import { valkeyIdempotencyStore } from './middleware/idempotency.ts';
 import { RateLimiter } from './middleware/rate-limit.ts';
@@ -171,8 +172,17 @@ export function setupIdentity(input: IdentitySetupInput): IdentitySetup {
     now,
     platform: input.platformSettings ?? null,
   });
+  const authDb = input.authDb ?? defaultAuthDb();
   const surface: IdentitySurfaceDeps = {
     appUrl: input.appUrl,
+    ...(input.edaEnv === 'personal'
+      ? {
+          personal: {
+            start: () =>
+              startPersonalSession({ auth: identity.auth, db: authDb, secret: input.secret }),
+          },
+        }
+      : {}),
     identity,
     rate,
     emailDailyCaps: input.emailDailyCaps ?? {

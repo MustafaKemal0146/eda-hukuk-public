@@ -6,6 +6,7 @@ const EDA_ENVS = [
   'beta-synthetic',
   'production',
   'onprem',
+  'personal',
 ] as const;
 export type EdaEnv = (typeof EDA_ENVS)[number];
 

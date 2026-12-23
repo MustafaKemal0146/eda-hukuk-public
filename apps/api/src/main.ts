@@ -2,7 +2,7 @@
 // üreticisi) → appAuth + kimlik zinciri (P04a) → iki sunucu → sinyaller. PG havuzları ilk kullanımda
 // kurulur (@eda/db); rol güvenceleri P03 dışı iştir (AS).
 import type { Server } from 'node:http';
-import { EnvValidationError } from '@eda/contracts/config/env';
+import { EnvValidationError, isSliceEnv } from '@eda/contracts/config/env';
 import { parseKekFile } from '@eda/crypto';
 import { closeDefaultPool, withNoTenant, withTenant, withUserScope } from '@eda/db';
 import { createLogger, type LogLevel } from '@eda/observability/logger';
@@ -102,7 +102,7 @@ const common = {
 const mcp = lazyMcp(config, logger);
 const chat = createChatDeps(config, logger, mcp);
 const research = createResearchDeps(config, createMcpLiveSource(mcp), () => uuidv7());
-const devSlice = config.env.EDA_ENV === 'development' || config.env.EDA_ENV === 'test';
+const devSlice = isSliceEnv(config.env.EDA_ENV);
 const kunyeChecks = devSlice
   ? { checker: new KunyeChecker(mcp), uuid: () => uuidv7(), now: () => new Date() }
   : undefined;

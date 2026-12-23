@@ -1065,6 +1065,10 @@
       "platformInUse": "Şu an platformun ortak anahtarı kullanılıyor; kendi anahtarınızı girerek değiştirebilirsiniz. Ortak anahtarın günlük kullanım sınırı vardır.",
       "platformInUseNamed": "Şu an {name} kullanılıyor; kendi anahtarınızı girerek değiştirebilirsiniz. Ortak anahtarın günlük kullanım sınırı vardır.",
       "orgNone": "Büro/baroya tanımlanmış API key yok.",
+      "personal": {
+        "body": "E.D.A. Hukuk bu bilgisayarda yalnız sizin için çalışır. Sohbet, aşağıya girdiğiniz kendi Anthropic (Claude) API anahtarınızla yürür; sorularınız ve ekleriniz bu anahtarla Anthropic’e (ABD) gider. Kişisel veriler göndermeden önce maskelenir.",
+        "missing": "Sohbeti başlatmak için Anthropic API anahtarınızı girin. Anahtarı Anthropic Console’dan alabilirsiniz."
+      },
       "missing": {
         "org": "Büro/baroya tanımlanmış API key yok. Büro yöneticisinden anahtar tanımlamasını isteyin veya kendi anahtarınızı ekleyin.",
         "own": "Kendi API anahtarınız tanımlı değil. Aşağıdan ekleyin veya büro/baro anahtarını seçin."
@@ -3391,6 +3395,14 @@
           "kvkkLink": "KVKK Aydınlatma Metni"
         }
       }
+    }
+  },
+  "personal": {
+    "start": {
+      "title": "E.D.A. Hukuk açılıyor",
+      "opening": "Kişisel çalışma alanınız hazırlanıyor…",
+      "failed": "Çalışma alanı açılamadı. Uygulamanın çalıştığından emin olup yeniden deneyin.",
+      "retry": "Yeniden dene"
     }
   }
 }

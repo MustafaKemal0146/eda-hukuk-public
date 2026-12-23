@@ -18,7 +18,9 @@ function decide(
     session === undefined ||
     session.mfaLevel !== 'none' ||
     tenant === null ||
-    tenant === undefined
+    tenant === undefined ||
+    // Kişisel kurulum: tek kullanıcı, yalnız loopback; ikinci adım kurulamaz ve istenmez.
+    tenant.personal === true
   ) {
     return { required: false, reason: null };
   }

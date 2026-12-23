@@ -23,11 +23,34 @@ export const EDA_ENVS = [
   'beta-synthetic',
   'production',
   'onprem',
+  'personal',
 ] as const;
 export type EdaEnv = (typeof EDA_ENVS)[number];
 
 /** Mock/geliştirme kapılarının açılabildiği ortamlar. */
 export const DEV_LIKE_ENVS = ['development', 'test'] as const satisfies readonly EdaEnv[];
+
+/**
+ * Ürün dilimlerinin (sohbet, karar/mevzuat araştırması, künye denetimi) açıldığı ortamlar. `personal`:
+ * tek kişinin kendi bilgisayarında, kendi API anahtarıyla çalıştırdığı kurulum (yalnız loopback).
+ * Mock ve geliştirme tohumları bu kümeye bağlı DEĞİLDİR (`DEV_LIKE_ENVS`).
+ */
+export const SLICE_ENVS = ['development', 'test', 'personal'] as const satisfies readonly EdaEnv[];
+
+export function isSliceEnv(env: string): boolean {
+  return (SLICE_ENVS as readonly string[]).includes(env);
+}
+
+/** `http://localhost`, `http://127.0.0.1`, `http://[::1]` ve `*.localhost` (kişisel kurulum). */
+export function isLoopbackUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    const h = u.hostname;
+    return h === 'localhost' || h.endsWith('.localhost') || h === '127.0.0.1' || h === '[::1]';
+  } catch {
+    return false;
+  }
+}
 
 /** 040 §13.2: bu öneklerle başlayıp şemada olmayan değişken başlatma hatasıdır. */
 export const KNOWN_ENV_PREFIXES = [
@@ -77,6 +100,19 @@ const text = z.string().min(1);
 const hostname = z.string().regex(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/);
 const httpUrl = z.url({ protocol: /^https?$/ });
 const httpsUrl = z.url({ protocol: /^https$/ });
+/**
+ * Uygulama/kimlik kök adresleri: şema `http(s)` kabul eder; `https` zorunluluğu ortam kapısındadır
+ * (`gateIssues`): yalnız `EDA_ENV=personal` ve loopback adreste düz `http` serbesttir.
+ */
+const appUrl = z.url({ protocol: /^https?$/ });
+/** Ortam kapısının `https` denetlediği alanlar. */
+export const APP_URL_VARS = [
+  'APP_URL',
+  'ADMIN_URL',
+  'MARKETING_URL',
+  'BETTER_AUTH_URL',
+  'BETTER_AUTH_ADMIN_URL',
+] as const;
 const redisUrl = z.url({ protocol: /^rediss?$/ });
 const smtpUrl = z.url({ protocol: /^smtps?$/ });
 const port = z
@@ -114,16 +150,16 @@ const COMMON = {
 
 const URLS = {
   APP_DOMAIN: hostname,
-  APP_URL: httpsUrl,
-  ADMIN_URL: httpsUrl,
-  MARKETING_URL: httpsUrl,
+  APP_URL: appUrl,
+  ADMIN_URL: appUrl,
+  MARKETING_URL: appUrl,
 };
 
 const URLS_OPTIONAL = {
   APP_DOMAIN: hostname.optional(),
-  APP_URL: httpsUrl.optional(),
-  ADMIN_URL: httpsUrl.optional(),
-  MARKETING_URL: httpsUrl.optional(),
+  APP_URL: appUrl.optional(),
+  ADMIN_URL: appUrl.optional(),
+  MARKETING_URL: appUrl.optional(),
 };
 
 const PG_BASE = { PG_HOST: text, PG_PORT: port, PG_DATABASE: text };
@@ -180,9 +216,9 @@ const VAPID_PUBLIC = { VAPID_PUBLIC_KEY: z.string().regex(/^[A-Za-z0-9_-]+$/) };
 const WEB_LIKE = {
   ...COMMON,
   ...URLS_OPTIONAL,
-  APP_URL: httpsUrl,
-  ADMIN_URL: httpsUrl,
-  MARKETING_URL: httpsUrl,
+  APP_URL: appUrl,
+  ADMIN_URL: appUrl,
+  MARKETING_URL: appUrl,
   PORT: port,
   HOSTNAME: text,
   API_INTERNAL_URL: httpUrl,
@@ -216,9 +252,9 @@ export const ENV_SCHEMAS = {
     VALKEY_CACHE_URL: redisUrl,
     VALKEY_CACHE_USERNAME: text,
     VALKEY_CACHE_PASSWORD_FILE: filePath,
-    BETTER_AUTH_URL: httpsUrl,
+    BETTER_AUTH_URL: appUrl,
     BETTER_AUTH_SECRET_FILE: filePath,
-    BETTER_AUTH_ADMIN_URL: httpsUrl,
+    BETTER_AUTH_ADMIN_URL: appUrl,
     BETTER_AUTH_ADMIN_SECRET_FILE: filePath,
     PASSKEY_RP_ID: hostname,
     GOOGLE_CLIENT_ID: text.optional(),
@@ -238,7 +274,7 @@ export const ENV_SCHEMAS = {
     ...COMMON,
     SECRETS_DIR: filePath,
     ...URLS_OPTIONAL,
-    APP_URL: httpsUrl,
+    APP_URL: appUrl,
     ...PG_BASE,
     PG_USER: text,
     PG_PASSWORD_FILE: filePath,
@@ -434,6 +470,8 @@ const R = {
   maintenance: 'maintenance kuyruğu yalnız jobs servisinde',
   jobsQueues: 'jobs yalnız maintenance kuyruğunu tüketir',
   duplicate: 'yinelenen değer',
+  httpsRequired: 'https gerekli (düz http yalnız personal ortamında, loopback adreste)',
+  personalForbidden: 'personal ortamında kullanılmaz',
 } as const;
 
 type Source = Readonly<Record<string, string | undefined>>;
@@ -500,11 +538,21 @@ function gateIssues(service: EnvService, env: Parsed): EnvIssue[] {
   devOnly('MOCK_LLM', env.MOCK_LLM === true);
   devOnly('EMBED_PROVIDER', env.EMBED_PROVIDER === 'mock');
   // DEV_REAL_LLM: tek VPS sentetik veri pilotunda (beta-synthetic) da serbest.
-  if (env.DEV_REAL_LLM !== undefined && !devLike && edaEnv !== 'beta-synthetic') {
+  if (
+    env.DEV_REAL_LLM !== undefined &&
+    !devLike &&
+    edaEnv !== 'beta-synthetic' &&
+    edaEnv !== 'personal'
+  ) {
     issues.push({ name: 'DEV_REAL_LLM', reason: R.devRealOnly });
   }
   // PLATFORM_AI_KEY_FALLBACK: ortak anahtar yalnız sentetik veri ortamlarında açılabilir.
-  if (env.PLATFORM_AI_KEY_FALLBACK === true && !devLike && edaEnv !== 'beta-synthetic') {
+  if (
+    env.PLATFORM_AI_KEY_FALLBACK === true &&
+    !devLike &&
+    edaEnv !== 'beta-synthetic' &&
+    edaEnv !== 'personal'
+  ) {
     issues.push({ name: 'PLATFORM_AI_KEY_FALLBACK', reason: R.devRealOnly });
   }
   devOnly('IYZICO_MOCK', env.IYZICO_MOCK === true);
@@ -512,6 +560,24 @@ function gateIssues(service: EnvService, env: Parsed): EnvIssue[] {
   devOnly('SEED_PROFILE', env.SEED_PROFILE === 'dev');
   devOnly('DEV_SEED_PASSWORD_FILE', env.DEV_SEED_PASSWORD_FILE !== undefined);
   devOnly('EMAIL_TRANSPORT', env.EMAIL_TRANSPORT === 'smtp');
+
+  // Uygulama kökleri https'tir; kişisel kurulum yalnız kendi bilgisayarında (loopback) düz http alır.
+  for (const name of APP_URL_VARS) {
+    const value = env[name];
+    if (typeof value !== 'string' || value.startsWith('https://')) continue;
+    if (!(edaEnv === 'personal' && isLoopbackUrl(value))) {
+      issues.push({ name, reason: R.httpsRequired });
+    }
+  }
+  // Kişisel kurulum gerçek anahtarı kullanıcının kendi ayarından alır: ortak/geliştirme anahtarı yok.
+  if (edaEnv === 'personal') {
+    if (env.DEV_REAL_LLM !== undefined) {
+      issues.push({ name: 'DEV_REAL_LLM', reason: R.personalForbidden });
+    }
+    if (env.PLATFORM_AI_KEY_FALLBACK === true) {
+      issues.push({ name: 'PLATFORM_AI_KEY_FALLBACK', reason: R.personalForbidden });
+    }
+  }
 
   if (production && env.API_ADMIN_LISTEN_HOST === '0.0.0.0') {
     issues.push({ name: 'API_ADMIN_LISTEN_HOST', reason: R.prodForbidden });

@@ -1,9 +1,11 @@
-// Sohbet bağımlılıklarının kurulumu (020 §3.4 açılış denetimleri). Yalnız development/test;
-// beta-synthetic pilotunda yalnız DEV_REAL_LLM doluysa.
+// Sohbet bağımlılıklarının kurulumu (020 §3.4 açılış denetimleri). Yalnız dilim ortamlarında
+// (development/test/personal); beta-synthetic pilotunda yalnız DEV_REAL_LLM doluysa. Kişisel kurulumda
+// anahtar kullanıcının kendi ayarından gelir (BYOK, `resolveApiKey`); sunucu sır dosyası okunmaz.
 // Sağlayıcı anahtarı `${SECRETS_DIR}/${secret_ref}`; boşsa dev'de yalnız uyarı (mock varsayılan).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AiCatalog, createGateway, loadBundledFixture } from '@eda/ai';
+import { isSliceEnv } from '@eda/contracts/config/env';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import type { EdaLogger } from '@eda/observability/logger';
 import type { McpClientProvider } from '../clients/yargi-mcp.ts';
@@ -30,13 +32,16 @@ export function createChatDeps(
   const edaEnv = config.env.EDA_ENV;
   const devLike = edaEnv === 'development' || edaEnv === 'test';
   const syntheticPilot = edaEnv === 'beta-synthetic' && config.env.DEV_REAL_LLM !== undefined;
-  if (!devLike && !syntheticPilot) return undefined;
+  if (!isSliceEnv(edaEnv) && !syntheticPilot) return undefined;
   const catalog = AiCatalog.parse(AI_CATALOG_SEED);
   const secretsDir = String(config.env.SECRETS_DIR ?? '/run/secrets');
   const deepseekRef = catalog.providers.find((p) => p.kind === 'deepseek')?.secretRef;
-  const deepseekApiKey = deepseekRef ? readOptional(join(secretsDir, deepseekRef)) : null;
+  const personal = edaEnv === 'personal';
+  const deepseekApiKey =
+    deepseekRef && !personal ? readOptional(join(secretsDir, deepseekRef)) : null;
   const anthropicRef = catalog.providers.find((p) => p.id === 'anthropic')?.secretRef;
-  const anthropicApiKey = anthropicRef ? readOptional(join(secretsDir, anthropicRef)) : null;
+  const anthropicApiKey =
+    anthropicRef && !personal ? readOptional(join(secretsDir, anthropicRef)) : null;
   const realKey = { deepseek: deepseekApiKey, anthropic: anthropicApiKey } as const;
   const devReal = config.env.DEV_REAL_LLM;
   if (devReal && realKey[devReal] === null) {

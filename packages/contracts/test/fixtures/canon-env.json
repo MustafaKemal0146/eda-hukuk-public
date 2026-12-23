@@ -1,5 +1,13 @@
 {
-  "edaEnvs": ["development", "test", "staging", "beta-synthetic", "production", "onprem"],
+  "edaEnvs": [
+    "development",
+    "test",
+    "staging",
+    "beta-synthetic",
+    "production",
+    "onprem",
+    "personal"
+  ],
   "names": [
     "ACME_DNS_API_TOKEN_FILE",
     "ACME_DNS_PROVIDER",

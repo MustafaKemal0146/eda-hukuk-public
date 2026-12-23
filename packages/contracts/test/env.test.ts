@@ -11,6 +11,8 @@ import {
   type EnvService,
   EnvValidationError,
   IYZICO_PRODUCTION_BASE_URL,
+  isLoopbackUrl,
+  isSliceEnv,
   parseEnv,
   QUEUE_NAMES,
   requiredSecretFileVars,
@@ -640,5 +642,90 @@ describe('KK-002-3 şema ↔ 002 §5 uyumu (canon-env fixture)', () => {
         if (!notIn002.has(key)) expect(names.has(key), `${service} ${key}`).toBe(true);
       }
     }
+  });
+});
+
+describe('kişisel kurulum (EDA_ENV=personal)', () => {
+  const personalUrls: Env = {
+    APP_DOMAIN: 'localhost',
+    APP_URL: 'http://localhost:8790',
+    ADMIN_URL: 'http://localhost:8790',
+    MARKETING_URL: 'http://localhost:8790',
+    BETTER_AUTH_URL: 'http://localhost:8790',
+    BETTER_AUTH_ADMIN_URL: 'http://localhost:8790',
+  };
+  const personal = (service: 'api' | 'worker'): Env => {
+    const env: Env = {
+      ...production(service),
+      EDA_ENV: 'personal',
+      IYZICO_BASE_URL: 'https://sandbox-api.iyzipay.com',
+      ...personalUrls,
+    };
+    if (service === 'worker') {
+      delete env.BETTER_AUTH_URL;
+      delete env.BETTER_AUTH_ADMIN_URL;
+    }
+    return env;
+  };
+
+  it('loopback http kökleriyle api ve worker geçerli', () => {
+    expect(issuesOf('api', personal('api'))).toEqual([]);
+    expect(issuesOf('worker', personal('worker'))).toEqual([]);
+  });
+
+  it('loopback olmayan http kök reddedilir', () => {
+    expect(
+      issuesOf('api', { ...personal('api'), APP_URL: 'http://192.168.1.5:8790' }),
+    ).toContainEqual({
+      name: 'APP_URL',
+      reason: 'https gerekli (düz http yalnız personal ortamında, loopback adreste)',
+    });
+  });
+
+  it('personal dışında düz http kök reddedilir (loopback olsa bile)', () => {
+    for (const edaEnv of ['production', 'development', 'test', 'onprem']) {
+      const env = {
+        ...(edaEnv === 'production' ? production('api') : VALID.api),
+        EDA_ENV: edaEnv,
+        ...(edaEnv === 'onprem' ? { IYZICO_BASE_URL: 'https://sandbox-api.iyzipay.com' } : {}),
+        BETTER_AUTH_URL: 'http://localhost:8790',
+      };
+      expect(issuesOf('api', env)).toContainEqual({
+        name: 'BETTER_AUTH_URL',
+        reason: 'https gerekli (düz http yalnız personal ortamında, loopback adreste)',
+      });
+    }
+  });
+
+  it('kişisel kurulumda geliştirme/ortak anahtar ve mock yasak', () => {
+    const issues = issuesOf('api', {
+      ...personal('api'),
+      DEV_REAL_LLM: 'anthropic',
+      PLATFORM_AI_KEY_FALLBACK: 'true',
+      MOCK_LLM: 'true',
+    });
+    expect(issues).toContainEqual({
+      name: 'DEV_REAL_LLM',
+      reason: 'personal ortamında kullanılmaz',
+    });
+    expect(issues).toContainEqual({
+      name: 'PLATFORM_AI_KEY_FALLBACK',
+      reason: 'personal ortamında kullanılmaz',
+    });
+    expect(issues).toContainEqual({
+      name: 'MOCK_LLM',
+      reason: 'yalnız development/test ortamında',
+    });
+  });
+
+  it('dilim ortamları ve loopback algılama', () => {
+    expect(['development', 'test', 'personal'].every(isSliceEnv)).toBe(true);
+    expect(['production', 'staging', 'beta-synthetic', 'onprem'].some(isSliceEnv)).toBe(false);
+    expect(isLoopbackUrl('http://localhost:8790')).toBe(true);
+    expect(isLoopbackUrl('http://127.0.0.1')).toBe(true);
+    expect(isLoopbackUrl('http://app.eda.localhost')).toBe(true);
+    expect(isLoopbackUrl('http://localhost.evil.test')).toBe(false);
+    expect(isLoopbackUrl('http://10.0.0.1')).toBe(false);
+    expect(isLoopbackUrl('bozuk')).toBe(false);
   });
 });

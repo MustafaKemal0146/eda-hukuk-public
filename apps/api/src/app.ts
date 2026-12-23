@@ -11,6 +11,7 @@ import { OpenAPIHono, type z } from '@hono/zod-openapi';
 import type { AuditWriter } from './auth/audit.ts';
 import { mountAuthHandler } from './auth/handler.ts';
 import type { Identity } from './auth/index.ts';
+import type { PersonalSession } from './auth/personal.ts';
 import type { ChatPersistence } from './chat/persistence.ts';
 import type { ChatDeps } from './chat/turn.ts';
 import type { SurfaceDeps, SurfaceEnv } from './context/types.ts';
@@ -49,6 +50,7 @@ import { mountStepUp } from './routes/me/step-up.ts';
 import { mountNotificationPreferences } from './routes/notification-preferences.ts';
 import { mountNotifications } from './routes/notifications.ts';
 import { mountOrg } from './routes/org/index.ts';
+import { mountPersonalSession } from './routes/personal-session.ts';
 import { mountTemplates } from './routes/templates.ts';
 import { RouteRegistry } from './routing/route-registry.ts';
 import type { AiKeysService } from './services/ai-keys/ai-keys.ts';
@@ -77,6 +79,11 @@ export type AppSurfaceDeps = SurfaceDeps & {
 
 export interface IdentitySurfaceDeps {
   readonly appUrl: string;
+  /**
+   * Kişisel kurulum (`EDA_ENV=personal`): yerel tek kullanıcı oturumu (`POST /api/personal/session`),
+   * meslek doğrulama ve MFA kapıları kişisel kipte. Verilmezse uç yoktur ve kapılar kurumsal kipte çalışır.
+   */
+  readonly personal?: { start(): Promise<PersonalSession> };
   readonly identity: Pick<
     Identity,
     | 'handle'
@@ -158,11 +165,13 @@ export function createAppSurface(deps: AppSurfaceDeps): {
   if (id !== undefined) {
     app.use('/api/*', originCheck(id.appUrl, deps.logger));
     mountAuthHandler(app, id.identity, id.rate, id.emailDailyCaps);
+    const personal = id.personal;
+    if (personal !== undefined) mountPersonalSession(app, personal, deps.logger);
     app.use('/api/v1/*', routeMeta(registry));
     app.use('/api/v1/*', session(id.identity, deps.logger));
     app.use('/api/v1/*', userRateLimit(id.rate));
-    app.use('/api/v1/*', verificationGate());
-    app.use('/api/v1/*', tenant(id.tenantDb));
+    app.use('/api/v1/*', verificationGate({ personal: personal !== undefined }));
+    app.use('/api/v1/*', tenant(id.tenantDb, { personal: personal !== undefined }));
     app.use('/api/v1/*', mfaGate());
     app.use('/api/v1/*', authorize());
     app.use('/api/v1/*', stepUp());

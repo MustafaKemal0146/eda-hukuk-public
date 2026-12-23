@@ -24,6 +24,26 @@ export const SETTINGS_GROUPS: readonly {
   { key: 'workspace', tabs: ['org'] },
 ];
 
+/**
+ * Kişisel kurulumda görünen bölümler: tek yerel kullanıcı, parola/ikinci adım/oturum listesi/büro yok,
+ * e-posta bildirimi gönderilmez. Görünüm, API anahtarı ve profil kalır.
+ */
+export const PERSONAL_TABS: readonly SettingsTab[] = ['profile', 'appearance', 'ai'];
+
+/** Ortama göre sol menü grupları (boş grup gösterilmez). */
+export function settingsGroupsFor(personal: boolean): typeof SETTINGS_GROUPS {
+  if (!personal) return SETTINGS_GROUPS;
+  return SETTINGS_GROUPS.map((g) => ({
+    key: g.key,
+    tabs: g.tabs.filter((t) => PERSONAL_TABS.includes(t)),
+  })).filter((g) => g.tabs.length > 0);
+}
+
+/** Bölüm bu kipte gösteriliyor mu; değilse kişisel kipte API anahtarı bölümüne düşülür. */
+export function visibleTab(tab: SettingsTab, personal: boolean): SettingsTab {
+  return !personal || PERSONAL_TABS.includes(tab) ? tab : 'ai';
+}
+
 /** Adres çubuğundaki `?bolum=` değeri (Türkçe, kalıcı bağlantı) ↔ bölüm. */
 export const SECTION_SLUGS: Readonly<Record<SettingsTab, string>> = {
   profile: 'profil',
