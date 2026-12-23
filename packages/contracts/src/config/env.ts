@@ -298,7 +298,7 @@ export const ENV_SCHEMAS = {
     ...LLM,
     DOC_ENGINE_URL: httpUrl,
     DOC_ENGINE_TOKEN_FILE: filePath,
-    EMAIL_TRANSPORT: z.enum(['smtp', 'http']),
+    EMAIL_TRANSPORT: z.enum(['smtp', 'http', 'none']),
     SMTP_URL: smtpUrl.optional(),
     EMAIL_API_URL: httpsUrl.optional(),
     EMAIL_API_KEY_FILE: filePath,
@@ -472,6 +472,7 @@ const R = {
   duplicate: 'yinelenen değer',
   httpsRequired: 'https gerekli (düz http yalnız personal ortamında, loopback adreste)',
   personalForbidden: 'personal ortamında kullanılmaz',
+  personalOnly: 'yalnız personal ortamında',
 } as const;
 
 type Source = Readonly<Record<string, string | undefined>>;
@@ -568,6 +569,10 @@ function gateIssues(service: EnvService, env: Parsed): EnvIssue[] {
     if (!(edaEnv === 'personal' && isLoopbackUrl(value))) {
       issues.push({ name, reason: R.httpsRequired });
     }
+  }
+  // `none` (e-posta gönderilmez) yalnız kişisel kurulumda.
+  if (env.EMAIL_TRANSPORT === 'none' && edaEnv !== 'personal') {
+    issues.push({ name: 'EMAIL_TRANSPORT', reason: R.personalOnly });
   }
   // Kişisel kurulum gerçek anahtarı kullanıcının kendi ayarından alır: ortak/geliştirme anahtarı yok.
   if (edaEnv === 'personal') {

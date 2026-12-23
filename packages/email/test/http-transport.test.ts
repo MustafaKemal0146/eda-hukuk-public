@@ -257,3 +257,23 @@ describe('KK-045-15: HTTP taşıma seçimi', () => {
     }
   });
 });
+
+describe('kişisel kurulum taşıması (EMAIL_TRANSPORT=none)', () => {
+  const base = { from: 'E.D.A. <bildirim@localhost>', timeoutMs: 1000 } as const;
+
+  it('personal ortamında ileti ağa çıkmadan kabul edilir', async () => {
+    const t = createEmailTransport({ ...base, edaEnv: 'personal', transport: 'none' });
+    await expect(
+      t.send({ to: 'kisisel@eda.localhost', subject: 's', html: '<p>x</p>', text: 'x' } as never),
+    ).resolves.toEqual({ providerMessageId: 'disabled' });
+    t.close();
+  });
+
+  it('personal dışında başlatma hatasıdır', () => {
+    for (const edaEnv of ['production', 'development', 'test', 'onprem']) {
+      expect(() => createEmailTransport({ ...base, edaEnv, transport: 'none' })).toThrow(
+        EmailTransportConfigError,
+      );
+    }
+  });
+});

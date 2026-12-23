@@ -73,3 +73,30 @@ jobs:
           infra/scripts/dev/run-tool.sh bash infra/scripts/dev/gen-dev-secrets.sh
       - name: Entegrasyon testleri (PostgreSQL, Valkey, Mailpit)
         run: bash infra/scripts/dev/test-db.sh
+
+  personal:
+    name: Kişisel kurulum (uçtan uca duman testi)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: İmajları kaynaktan derle ve yığını başlat
+        env:
+          EDA_LOCAL_BUILD: "1"
+        run: |
+          infra/scripts/personal/dc.sh build
+          infra/scripts/personal/dc.sh up -d --wait --wait-timeout 600
+      - name: Duman testi
+        run: infra/scripts/personal/smoke.sh 8790
+      - name: Günlükler (hata durumunda)
+        if: failure()
+        env:
+          EDA_LOCAL_BUILD: "1"
+        run: |
+          infra/scripts/personal/dc.sh ps -a
+          infra/scripts/personal/dc.sh logs --no-color --tail=200
+      - name: Kapat
+        if: always()
+        env:
+          EDA_LOCAL_BUILD: "1"
+        run: infra/scripts/personal/dc.sh down -v

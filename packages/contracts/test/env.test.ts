@@ -729,3 +729,23 @@ describe('kişisel kurulum (EDA_ENV=personal)', () => {
     expect(isLoopbackUrl('bozuk')).toBe(false);
   });
 });
+
+describe('EMAIL_TRANSPORT=none', () => {
+  it('yalnız personal ortamında geçerli', () => {
+    const personalWorker: Env = {
+      ...production('worker'),
+      EDA_ENV: 'personal',
+      IYZICO_BASE_URL: 'https://sandbox-api.iyzipay.com',
+      APP_URL: 'http://localhost:8790',
+      EMAIL_TRANSPORT: 'none',
+    };
+    delete personalWorker.EMAIL_API_URL;
+    expect(issuesOf('worker', personalWorker)).toEqual([]);
+    expect(issuesOf('worker', { ...production('worker'), EMAIL_TRANSPORT: 'none' })).toContainEqual(
+      {
+        name: 'EMAIL_TRANSPORT',
+        reason: 'yalnız personal ortamında',
+      },
+    );
+  });
+});

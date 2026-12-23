@@ -1,0 +1,65 @@
+# E.D.A. Hukuk — kişisel kurulum kenarı (EDA_ENV=personal). Uygulama yalnız bu bilgisayardan açılır:
+# konteynır içi :8790, ana makinede yalnız 127.0.0.1:${EDA_PORT} yayınlanır (compose.personal.yaml).
+# TLS yoktur (loopback); kökler http://localhost:<port>. Yönetim paneli ve yönetim API'si bu kurulumda yoktur.
+{
+	admin 127.0.0.1:2019
+	auto_https off
+	servers {
+		protocols h1 h2c
+		timeouts {
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
+:8790 {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), browsing-topics=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+		-X-Powered-By
+		-Via
+	}
+
+	# Çerezler ve köken denetimi tek kökle (http://localhost:<port>) çalışır: 127.0.0.1 ile gelen istek
+	# aynı yola localhost üzerinden yönlenir.
+	@not_localhost not host localhost
+	redir @not_localhost http://localhost:{$EDA_PORT:8790}{uri} 302
+
+	@method_denied not method GET HEAD POST PUT PATCH DELETE OPTIONS
+	respond @method_denied 405
+
+	@admin_api path /api/v1/admin /api/v1/admin/*
+	respond @admin_api 404
+
+	@internal path /health /ready /metrics
+	respond @internal 404
+
+	# Yerel MCP sunucusu (yapay zekâ istemcileri; taşıyıcı belirteçle). SSE akışı tamponlanmaz.
+	handle /mcp* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 50MB
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

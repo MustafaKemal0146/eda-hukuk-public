@@ -1,0 +1,55 @@
+# E.D.A. Hukuk — kişisel kurulum katmanı (EDA_ENV=personal). Tek kişi, kendi bilgisayarında:
+#  - yalnız 127.0.0.1:${EDA_PORT:-8790} yayınlanır (Caddy, düz http, loopback); başka port açılmaz
+#  - profiller: core, mcp, docs (yönetim paneli, virüs tarayıcı, gömme modelleri, yedek yok)
+#  - e-posta gönderilmez (EMAIL_TRANSPORT=none); API anahtarı arayüzden girilir
+#  - servisler bilgisayar yeniden başlayınca kendiliğinden açılır (restart: unless-stopped)
+# Başlatıcı: eda.sh / eda.ps1 (sürüm paketinde) veya: infra/scripts/personal/dc.sh up -d
+services:
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.personal", "--adapter", "caddyfile"]
+    ports: ["127.0.0.1:${EDA_PORT:-8790}:8790"]
+    environment:
+      EDA_PORT: ${EDA_PORT:-8790}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+    restart: unless-stopped
+  web:
+    restart: unless-stopped
+  api:
+    environment:
+      # Yerel MCP sunucusu (/mcp): taşıyıcı belirteç dosyası (gen-secrets.mjs üretir).
+      MCP_SERVER_TOKEN_FILE: /run/secrets/mcp_token
+    secrets: [mcp_token]
+    restart: unless-stopped
+  worker:
+    environment:
+      CLAMAV_ENABLED: "false"
+    restart: unless-stopped
+  jobs:
+    restart: unless-stopped
+  yargi-mcp:
+    restart: unless-stopped
+  postgres:
+    # pgBackRest yedek sunucusu kişisel kurulumda yoktur: sağlık denetimi yalnız PostgreSQL'e bakar.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -d eda -U eda_monitor"]
+    restart: unless-stopped
+  valkey:
+    command: ["/etc/valkey/valkey.conf", "--maxmemory", "256mb"]
+    restart: unless-stopped
+  valkey-cache:
+    command: ["/etc/valkey/valkey-cache.conf", "--maxmemory", "128mb"]
+    restart: unless-stopped
+  objstore:
+    restart: unless-stopped
+  doc-engine:
+    restart: unless-stopped
+  gotenberg:
+    restart: unless-stopped
+  egress-llm:
+    restart: unless-stopped
+  egress-portal:
+    restart: unless-stopped
+
+secrets:
+  mcp_token: { file: "${EDA_SECRETS_DIR:?}/mcp_token" }
