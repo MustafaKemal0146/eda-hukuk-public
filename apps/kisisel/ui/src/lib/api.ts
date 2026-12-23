@@ -23,6 +23,16 @@ export type LoadedConversation = {
   messages: EdaUIMessage[];
 };
 
+/** Yüklenen ek (metni sunucuda çıkarıldı; özgün dosya saklanmaz). */
+export type StoredFile = {
+  id: string;
+  name: string;
+  fileType: 'pdf' | 'docx' | 'txt' | 'png' | 'jpeg';
+  pageCount: number | null;
+  chars: number;
+  ocr: boolean;
+};
+
 export type SaveKeyResult =
   | { ok: true; dogrulandi: boolean }
   | { ok: false; neden: 'bicim' | 'gecersiz' };
@@ -101,6 +111,18 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
     deleteConversation: async (id: string) => {
       const res = await send(`/api/sohbetler/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    uploadFile: async (file: File, signal?: AbortSignal): Promise<StoredFile> => {
+      const form = new FormData();
+      form.set('dosya', file, file.name);
+      return json<StoredFile>(
+        await send('/api/ekler', { method: 'POST', body: form, ...(signal ? { signal } : {}) }),
+      );
+    },
+
+    removeFile: async (id: string) => {
+      await send(`/api/ekler/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     stopTurn: async (id: string, messageId: string) => {

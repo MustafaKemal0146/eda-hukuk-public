@@ -12,7 +12,7 @@ import {
 import { createYargiMcpClient } from '@eda/ai/mcp';
 import { createMcpBackend } from '@eda/assistant/chat/mcp-backend';
 import { ActiveTurns } from '@eda/assistant/chat/persistence';
-import type { McpClientProvider } from '@eda/assistant/chat/ports';
+import type { ChatAttachments, McpClientProvider } from '@eda/assistant/chat/ports';
 import type { ChatDeps } from '@eda/assistant/chat/turn';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import type { EdaLogger } from '@eda/observability/logger';
@@ -72,6 +72,8 @@ export interface ChatSetup {
   readonly uuid: () => string;
   /** Yalnız testler: `{ edaEnv: 'test', mockLlm: true }` (kişisel ortamda mock yasaktır). */
   readonly gateEnv?: GateEnv;
+  /** Sohbet ekleri (yerel depo); verilmezse ekli tur reddedilir. */
+  readonly attachments?: ChatAttachments;
 }
 
 export function createChatDeps(s: ChatSetup): ChatDeps {
@@ -87,6 +89,7 @@ export function createChatDeps(s: ChatSetup): ChatDeps {
     }),
     backend: s.backend,
     persistence: new SqliteChatPersistence(s.store),
+    ...(s.attachments === undefined ? {} : { attachments: s.attachments }),
     active: new ActiveTurns(),
     pseudonymKey,
     logger: s.logger,

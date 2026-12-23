@@ -22,7 +22,7 @@ import {
 import type { ModelMessage, UIMessage } from 'ai';
 
 export const DB_FILE = 'eda-hukuk.db';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const MIGRATIONS: readonly string[] = [
   `CREATE TABLE settings (
@@ -40,6 +40,22 @@ const MIGRATIONS: readonly string[] = [
      llm_counts TEXT NOT NULL
    ) STRICT;
    CREATE INDEX conversations_updated ON conversations (updated_at DESC);`,
+  // 2: sohbet ekleri (yalnız çıkarılmış metin; özgün dosya baytı saklanmaz). Sohbet silinince ekleri
+  // de silinir; sohbete bağlanmamış ek bir gün sonra temizlenir.
+  `CREATE TABLE files (
+     id TEXT PRIMARY KEY,
+     conversation_id TEXT REFERENCES conversations (id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     file_type TEXT NOT NULL,
+     mime_type TEXT NOT NULL,
+     text TEXT NOT NULL,
+     page_count INTEGER,
+     page_offsets TEXT NOT NULL,
+     size INTEGER NOT NULL,
+     ocr INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX files_conversation ON files (conversation_id);`,
 ];
 
 type Row = {

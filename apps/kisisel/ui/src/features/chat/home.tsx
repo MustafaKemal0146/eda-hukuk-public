@@ -3,11 +3,14 @@
 // gönderilince sohbet oluşturulur ve sohbet ekranı mesajı bir kez gönderir.
 import { Alert, Icon, IconTile } from '@eda/ui';
 import type { IconName } from '@eda/ui/icons';
+import type { FileUIPart } from 'ai';
 import { useEffect, useState } from 'react';
+import type { Api } from '../../lib/api.ts';
 import { greetingFor } from '../../lib/greeting.ts';
+import { useAttachments } from './attachments.ts';
 import { Composer, type ComposerMode } from './composer.tsx';
 
-const STARTERS: readonly { icon: IconName; title: string; body: string }[] = [
+const STARTERS: readonly { icon: IconName; title: string; body: string; attach?: true }[] = [
   {
     icon: 'nav.legislation',
     title: 'Kanun incele',
@@ -26,7 +29,9 @@ const STARTERS: readonly { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'nav.kunye-check',
     title: 'Sözleşme analizi',
-    body: 'İş sözleşmesindeki rekabet yasağı ve cezai şart hükümleri',
+    body: 'Ekteki sözleşmedeki rekabet yasağı ve cezai şart hükümlerini incele',
+    // Belgeyi seçtirir: metin hazırlanır ve dosya seçici açılır.
+    attach: true,
   },
 ];
 
@@ -49,25 +54,32 @@ const PILLARS: readonly { icon: IconName; title: string; body: string }[] = [
 ];
 
 export function Home({
+  api,
   onStart,
   mode,
   onModeChange,
 }: {
-  onStart: (text: string) => Promise<void>;
+  api: Api;
+  onStart: (text: string, files: FileUIPart[]) => Promise<void>;
   mode: ComposerMode;
   onModeChange: (mode: ComposerMode) => void;
 }) {
+  const attachments = useAttachments(api);
   const [greeting, setGreeting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [seed, setSeed] = useState<{ text: string; n: number }>({ text: '', n: 0 });
+  const [seed, setSeed] = useState<{ text: string; n: number; attach: boolean }>({
+    text: '',
+    n: 0,
+    attach: false,
+  });
 
   // Saat sunucuda (derlemede) bilinmez: karşılama istemcide hesaplanır.
   useEffect(() => setGreeting(greetingFor(new Date())), []);
 
-  const start = async (text: string) => {
+  const start = async (text: string, files: FileUIPart[]) => {
     setError(null);
     try {
-      await onStart(text);
+      await onStart(text, files);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sohbet başlatılamadı. Yeniden deneyin.');
     }
@@ -84,8 +96,8 @@ export function Home({
               : 'Bugün ne üzerinde çalışıyoruz?'}
           </h1>
           <p className="mx-auto max-w-xl text-body text-fg-muted">
-            Mevzuat ve içtihat araştırması yapın, dilekçe taslağı hazırlayın. Kaynaklar her yanıtın
-            yanında künyesiyle gösterilir.
+            Mevzuat ve içtihat araştırması yapın, belgenizi veya fotoğrafını yükleyip sorun.
+            Kaynaklar her yanıtın yanında künyesiyle gösterilir.
           </p>
         </div>
 
@@ -95,6 +107,8 @@ export function Home({
           onSubmit={start}
           mode={mode}
           onModeChange={onModeChange}
+          attachments={attachments}
+          openPickerSignal={seed.attach ? seed.n : 0}
           autoFocus
         />
         {error && (
@@ -112,7 +126,9 @@ export function Home({
               <li key={s.title}>
                 <button
                   type="button"
-                  onClick={() => setSeed((p) => ({ text: s.body, n: p.n + 1 }))}
+                  onClick={() => {
+                    setSeed((p) => ({ text: s.body, n: p.n + 1, attach: s.attach === true }));
+                  }}
                   className="group flex h-full w-full items-start gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors duration-fast hover:border-border-strong hover:bg-surface-sunken focus-visible:focus-ring"
                 >
                   <IconTile icon={s.icon} />

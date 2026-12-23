@@ -4,6 +4,12 @@ import { ChatTurnRequest, type SourceItem } from '@eda/contracts/stream';
 import { describe, expect, it } from 'vitest';
 import { conversationIdFromUrl } from '../src/features/app.tsx';
 import {
+  acceptsName,
+  attachmentIdsOf,
+  pastedName,
+  toFilePart,
+} from '../src/features/chat/attachments.ts';
+import {
   buildRegenerate,
   buildTurnRequest,
   turnErrorOf,
@@ -150,5 +156,47 @@ describe('tema ve karşılama', () => {
     expect(greetingFor(new Date(2026, 11, 23, 14))).toBe('İyi günler');
     expect(greetingFor(new Date(2026, 11, 23, 20))).toBe('İyi akşamlar');
     expect(greetingFor(new Date(2026, 11, 23, 2))).toBe('İyi geceler');
+  });
+});
+
+describe('ekler', () => {
+  it('dosya parçası kimliğe döner; istek gövdesine yalnız eda-file kimlikleri girer', () => {
+    const part = toFilePart({
+      id: ID,
+      name: 'taahhut.png',
+      fileType: 'png',
+      pageCount: null,
+      chars: 10,
+      ocr: true,
+    });
+    expect(part).toEqual({
+      type: 'file',
+      mediaType: 'image/png',
+      filename: 'taahhut.png',
+      url: `eda-file:${ID}`,
+    });
+    const msg = {
+      id: ID,
+      role: 'user',
+      parts: [
+        { type: 'text', text: 'Bu geçerli mi?' },
+        part,
+        { type: 'file', mediaType: 'image/png', url: 'https://kotu.example/x.png' },
+      ],
+    } as EdaUIMessage;
+    expect(attachmentIdsOf(msg.parts)).toEqual([ID]);
+    const body = ChatTurnRequest.parse(buildTurnRequest([msg], 'edai-flash'));
+    expect(body.attachments).toEqual([ID]);
+    expect(body.message?.parts).toEqual([{ type: 'text', text: 'Bu geçerli mi?' }]);
+  });
+
+  it('ad ön denetimi ve yapıştırılan görüntü adı', () => {
+    for (const n of ['a.pdf', 'b.DOCX', 'c.txt', 'd.md', 'e.png', 'f.jpg', 'g.jpeg']) {
+      expect(acceptsName(n)).toBe(true);
+    }
+    for (const n of ['a.exe', 'b.doc', 'c.udf', 'pdf']) expect(acceptsName(n)).toBe(false);
+    expect(pastedName(new Date(2026, 11, 23, 9, 5), 'image/png')).toBe(
+      'ekran-goruntusu-2026-12-23-0905.png',
+    );
   });
 });

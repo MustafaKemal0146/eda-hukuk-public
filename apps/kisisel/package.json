@@ -19,7 +19,10 @@
     "@eda/yargi-mcp": "workspace:*",
     "@hono/node-server": "catalog:",
     "ai": "catalog:",
+    "fflate": "catalog:",
     "hono": "catalog:",
+    "tesseract.js": "catalog:",
+    "unpdf": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

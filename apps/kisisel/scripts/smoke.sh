@@ -42,6 +42,12 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://kotu.
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: kotu.example' "${BASE}/api/durum")"
 [ "${code}" = "421" ] || fail "yabancı Host reddedilmedi (${code})"
 
+# Gerçek OCR: örnek resim yüklenir, Türkçe metin okunmalı (dil verisi ilk kullanımda indirilir).
+ocr="$(curl -sS -F "dosya=@test/fixtures/ocr-ornek.png" -H "Origin: ${BASE}" "${BASE}/api/ekler")"
+grep -q '"ocr":true' <<<"${ocr}" || fail "resim okunamadı: ${ocr}"
+code="$(curl -s -o /dev/null -w '%{http_code}' -F "dosya=@scripts/smoke.sh" -H "Origin: ${BASE}" "${BASE}/api/ekler")"
+[ "${code}" = "415" ] || fail "desteklenmeyen tür reddedilmedi (${code})"
+
 perm="$(stat -c '%a' "${DATA_DIR}/veri")"
 [ "${perm}" = "700" ] || fail "veri klasörü izni ${perm}"
 

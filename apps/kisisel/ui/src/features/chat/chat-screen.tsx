@@ -11,9 +11,9 @@ import {
   type ModelAlias,
 } from '@eda/contracts/stream';
 import { serializeForCopy } from '@eda/legal/citation-tags';
-import { Alert, Badge, Button, EnvironmentStrip, Loader } from '@eda/ui';
+import { Alert, Badge, Button, EnvironmentStrip, Icon, Loader } from '@eda/ui';
 import { ConversationView, Message, MessageActions, ReasoningBlock } from '@eda/ui/ai-elements';
-import { DefaultChatTransport } from 'ai';
+import { DefaultChatTransport, type FileUIPart } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api } from '../../lib/api.ts';
 import { turnUrl } from '../../lib/api.ts';
@@ -27,6 +27,7 @@ import {
   splitMessageText,
   userText,
 } from '../../lib/chat-types.ts';
+import { attachmentIdsOf, useAttachments } from './attachments.ts';
 import { ALIAS_BY_MODE, Composer, type ComposerMode } from './composer.tsx';
 import { type CitationContextValue, MessageContent } from './message-content.tsx';
 import { SourcesPanel } from './sources-panel.tsx';
@@ -57,13 +58,15 @@ export function buildTurnRequest(
     alias,
     mode: 'chat',
     scope: SCOPE,
-    attachments: [],
+    attachments: attachmentIdsOf(last.parts),
     mentions: [],
     documentId: null,
     documentBaseVersion: null,
     liveSearch: false,
   };
 }
+
+export type FirstMessage = { text: string; files: FileUIPart[] };
 
 export function buildRegenerate(alias: ModelAlias, messageId: string | null): ChatTurnRequest {
   return {
@@ -116,8 +119,8 @@ export function ChatScreen({
   api: Api;
   conversationId: string;
   initialMessages: EdaUIMessage[];
-  /** Ana sayfadan gelen ilk mesaj: ekran açılınca bir kez gönderilir. */
-  firstMessage: string | null;
+  /** Ana sayfadan gelen ilk mesaj (ve ekleri): ekran açılınca bir kez gönderilir. */
+  firstMessage: FirstMessage | null;
   mode: ComposerMode;
   onModeChange: (mode: ComposerMode) => void;
   onTurnFinished: () => void;
@@ -172,10 +175,11 @@ export function ChatScreen({
   const busy = status === 'submitted' || status === 'streaming';
   const alias = ALIAS_BY_MODE[mode];
 
+  const attachments = useAttachments(api);
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, files: FileUIPart[] = []) => {
       setTurnError(null);
-      await sendMessage({ text }, { body: { alias } });
+      await sendMessage(files.length > 0 ? { text, files } : { text }, { body: { alias } });
     },
     [sendMessage, alias],
   );
@@ -185,7 +189,7 @@ export function ChatScreen({
   useEffect(() => {
     if (firstMessage === null || firstSent.current) return;
     firstSent.current = true;
-    void send(firstMessage);
+    void send(firstMessage.text, firstMessage.files);
   }, [firstMessage, send]);
 
   const onStop = useCallback(() => {
@@ -245,6 +249,30 @@ export function ChatScreen({
               if (m.role === 'user') {
                 return (
                   <Message key={m.id} from="user" label="Sizin mesajınız">
+                    {m.parts.some((p) => p.type === 'file') && (
+                      <ul aria-label="Ekler" className="mb-1.5 flex flex-wrap gap-1.5">
+                        {m.parts.map((p, i) =>
+                          p.type === 'file' ? (
+                            <li
+                              // biome-ignore lint/suspicious/noArrayIndexKey: parçalar sabit sıralı
+                              key={i}
+                              className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-caption text-fg"
+                            >
+                              <Icon
+                                icon={
+                                  p.mediaType.startsWith('image/')
+                                    ? 'control.camera'
+                                    : 'nav.documents'
+                                }
+                                size="sm"
+                                className="shrink-0 text-fg-subtle"
+                              />
+                              <span className="truncate">{p.filename ?? 'Ek'}</span>
+                            </li>
+                          ) : null,
+                        )}
+                      </ul>
+                    )}
                     <p className="whitespace-pre-wrap">{userText(m)}</p>
                   </Message>
                 );
@@ -356,6 +384,7 @@ export function ChatScreen({
             busy={busy}
             mode={mode}
             onModeChange={onModeChange}
+            attachments={attachments}
             autoFocus
           />
           <p className="mt-2 text-center text-caption text-fg-subtle">

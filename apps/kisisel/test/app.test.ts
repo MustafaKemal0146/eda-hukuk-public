@@ -2,16 +2,18 @@
 // dönmez), sohbet uçları (mock sağlayıcıyla uçtan uca tur, SQLite'ta kalıcılık), süreç içi yargi-mcp
 // bağlantısı ve statik arayüz sunumu. Veri sentetiktir.
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SourceBackend } from '@eda/ai';
 import { createLogger } from '@eda/observability/logger';
+import { strToU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
 import { createChatDeps, inProcessMcp } from '../src/deps.ts';
+import { FileStore } from '../src/files.ts';
 import { type KeyVerifier, Settings } from '../src/settings.ts';
 import { DB_FILE, Store } from '../src/store.ts';
 import { ApiError, createApi } from '../ui/src/lib/api.ts';
@@ -68,11 +70,13 @@ function setup(
   const store = Store.open(opts.dataDir ?? ':memory:');
   const settings = new Settings(store);
   const uuid = () => crypto.randomUUID();
+  const files = new FileStore(store);
   const chat = createChatDeps({
     store,
     settings,
     logger,
     backend,
+    attachments: files,
     uuid,
     ...(opts.mock === false
       ? {}
@@ -86,14 +90,16 @@ function setup(
     logger,
     version: '0.0.0-test',
     dataDir: opts.dataDir ?? '/yok',
+    files,
+    ocr: { recognize: async () => 'Kiracı 31.12.2027 tarihinde boşaltmayı üstlenir.' },
     uiDir: opts.uiDir ?? null,
     uuid,
   });
   const req = (path: string, init: RequestInit = {}) => app.request(`${BASE}${path}`, init);
-  return { app, store, settings, chat, req };
+  return { app, store, settings, chat, files, req };
 }
 
-function turnBody(text: string) {
+function turnBody(text: string, attachments: string[] = []) {
   return JSON.stringify({
     trigger: 'submit-message',
     message: { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text }] },
@@ -101,7 +107,7 @@ function turnBody(text: string) {
     alias: 'edai-flash',
     mode: 'chat',
     scope: { sources: [], chamber: null, dateFrom: null, dateTo: null },
-    attachments: [],
+    attachments,
     mentions: [],
     documentId: null,
     documentBaseVersion: null,
@@ -421,5 +427,116 @@ describe('arayüz sunumu', () => {
     expect((err as ApiError).status).toBe(404);
     await api.removeKey();
     expect((await api.durum()).anahtar.configured).toBe(false);
+  });
+});
+
+describe('ekler', () => {
+  const png = readFileSync(join(import.meta.dirname, 'fixtures', 'ocr-ornek.png'));
+  const upload = (req: ReturnType<typeof setup>['req'], bytes: Uint8Array, name: string) => {
+    const form = new FormData();
+    form.set('dosya', new File([bytes], name));
+    return req('/api/ekler', { method: 'POST', headers: ORIGIN, body: form });
+  };
+
+  it('resim yüklenir (OCR), ilk turda sohbete bağlanır, başka sohbette kullanılamaz', async () => {
+    const { req, store } = setup();
+    const up = await upload(req, png, 'C:\\Belgeler\\taahhut.png');
+    expect(up.status).toBe(201);
+    const file = (await up.json()) as { id: string; name: string; ocr: boolean; fileType: string };
+    expect(file).toMatchObject({ name: 'taahhut.png', ocr: true, fileType: 'png' });
+
+    const newConv = async () =>
+      (
+        (await (await req('/api/sohbetler', { method: 'POST', headers: ORIGIN })).json()) as {
+          id: string;
+        }
+      ).id;
+    const id = await newConv();
+    const r = await req(`/api/sohbetler/${id}/mesajlar`, {
+      method: 'POST',
+      headers: json,
+      body: turnBody('Bu taahhüt geçerli mi?', [file.id]),
+    });
+    expect(r.status).toBe(200);
+    await r.text();
+    const conv = (await (await req(`/api/sohbetler/${id}`)).json()) as {
+      messages: { role: string; parts: { type: string; filename?: string; url?: string }[] }[];
+    };
+    const filePart = conv.messages[0]?.parts.find((p) => p.type === 'file');
+    expect(filePart).toMatchObject({ filename: 'taahhut.png', url: `eda-file:${file.id}` });
+
+    // Bağlı ek silinemez; başka sohbette kullanılamaz.
+    expect((await req(`/api/ekler/${file.id}`, { method: 'DELETE', headers: ORIGIN })).status).toBe(
+      404,
+    );
+    const other = await newConv();
+    const denied = await req(`/api/sohbetler/${other}/mesajlar`, {
+      method: 'POST',
+      headers: json,
+      body: turnBody('Bunu da oku', [file.id]),
+    });
+    expect(denied.status).toBe(404);
+    expect(((await denied.json()) as { error: { code: string } }).error.code).toBe(
+      'FILE_NOT_FOUND',
+    );
+
+    // Sohbet silinince ekleri de silinir.
+    await req(`/api/sohbetler/${id}`, { method: 'DELETE', headers: ORIGIN });
+    const left = store.db.prepare('SELECT COUNT(*) AS n FROM files').get() as { n: number };
+    expect(Number(left.n)).toBe(0);
+  });
+
+  it('bağlanmamış ek silinir; tür, boyut ve metinsiz dosya açık hata', async () => {
+    const { req } = setup();
+    const up = (await (await upload(req, strToU8('Kira sözleşmesi metni'), 'not.txt')).json()) as {
+      id: string;
+    };
+    expect((await req(`/api/ekler/${up.id}`, { method: 'DELETE', headers: ORIGIN })).status).toBe(
+      204,
+    );
+
+    const exe = await upload(req, strToU8('MZ ikili'), 'kotu.exe');
+    expect(exe.status).toBe(415);
+    const body = (await exe.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('FILE_TYPE_NOT_ALLOWED');
+    expect(body.error.message).toContain('PDF, Word');
+
+    const big = await upload(req, new Uint8Array(26 * 1024 * 1024), 'buyuk.txt');
+    expect(big.status).toBe(413);
+
+    const empty = await upload(req, strToU8('   '), 'bos.txt');
+    expect(empty.status).toBe(422);
+
+    const missing = await req('/api/ekler', {
+      method: 'POST',
+      headers: ORIGIN,
+      body: new FormData(),
+    });
+    expect(missing.status).toBe(422);
+    // Başka siteden yükleme de reddedilir.
+    const form = new FormData();
+    form.set('dosya', new File([strToU8('x y z')], 'a.txt'));
+    const cross = await req('/api/ekler', {
+      method: 'POST',
+      headers: { origin: 'https://kotu.example' },
+      body: form,
+    });
+    expect(cross.status).toBe(403);
+  });
+
+  it('bir günden eski bağlanmamış ekler temizlenir', async () => {
+    const store = Store.open(':memory:');
+    let now = 1_000_000_000_000;
+    const files = new FileStore(store, () => now);
+    files.add(crypto.randomUUID(), 'a.txt', 3, {
+      fileType: 'txt',
+      mimeType: 'text/plain',
+      text: 'abc',
+      pageCount: null,
+      pageOffsets: [0],
+      ocr: false,
+    });
+    now += 2 * 86_400_000;
+    expect(files.pruneUnbound()).toBe(1);
   });
 });

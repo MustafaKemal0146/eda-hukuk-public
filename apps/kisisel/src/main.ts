@@ -9,19 +9,27 @@ import pkg from '../package.json' with { type: 'json' };
 import { createKisiselApp } from './app.ts';
 import { HOST, loadConfig } from './config/index.ts';
 import { createChatDeps, inProcessMcp, sourceBackend } from './deps.ts';
+import { createOcr } from './extract/ocr.ts';
+import { FileStore } from './files.ts';
 import { anthropicKeyVerifier, Settings } from './settings.ts';
-import { Store } from './store.ts';
+import { SqliteChatPersistence, Store } from './store.ts';
 
 const config = loadConfig();
 const logger = createLogger({ service: 'eda-kisisel' });
 const store = Store.open(config.dataDir);
 const settings = new Settings(store);
 const uuid = () => crypto.randomUUID();
+const files = new FileStore(store);
+// Yarım kalmış yüklemeler ve hiç mesaj yazılmamış sohbetler (bir günden eski) temizlenir.
+files.pruneUnbound();
+new SqliteChatPersistence(store).pruneEmpty();
+const ocr = createOcr({ dataDir: config.dataDir, logger });
 const chat = createChatDeps({
   store,
   settings,
   logger,
   backend: sourceBackend(inProcessMcp(logger)),
+  attachments: files,
   uuid,
 });
 
@@ -34,6 +42,8 @@ const app = createKisiselApp({
   logger,
   version: pkg.version,
   dataDir: config.dataDir,
+  files,
+  ocr,
   uiDir: existsSync(uiDir) ? uiDir : null,
   uuid,
 });
@@ -68,8 +78,10 @@ function openBrowser(target: string): void {
 
 const shutdown = () => {
   server.close();
-  store.close();
-  process.exit(0);
+  void ocr.close().finally(() => {
+    store.close();
+    process.exit(0);
+  });
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

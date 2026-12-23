@@ -13,6 +13,8 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { createKisiselApp } from '../src/app.ts';
 import { createChatDeps } from '../src/deps.ts';
+import { createOcr } from '../src/extract/ocr.ts';
+import { FileStore } from '../src/files.ts';
 import { Settings } from '../src/settings.ts';
 import { Store } from '../src/store.ts';
 
@@ -89,11 +91,15 @@ const dataDir = mkdtempSync(join(tmpdir(), 'eda-kisisel-demo-'));
 const store = Store.open(dataDir);
 const settings = new Settings(store);
 const uuid = () => crypto.randomUUID();
+const files = new FileStore(store);
+// Resim okuma gerçektir (dil verisi ilk kullanımda indirilir); yalnız yapay zekâ ve kaynaklar sahte.
+const ocr = createOcr({ dataDir, logger });
 const chat = createChatDeps({
   store,
   settings,
   logger,
   backend,
+  attachments: files,
   uuid,
   gateEnv: { edaEnv: 'development', mockLlm: true, devRealLlm: null },
 });
@@ -106,6 +112,8 @@ const app = createKisiselApp({
   logger,
   version: '0.0.0-deneme',
   dataDir,
+  files,
+  ocr,
   uiDir: existsSync(uiDir) ? uiDir : null,
   uuid,
 });

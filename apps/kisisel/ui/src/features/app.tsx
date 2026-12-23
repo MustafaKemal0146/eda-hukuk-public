@@ -2,11 +2,12 @@
 // Kişisel uygulamanın kökü: durum (anahtar var mı), tema, sohbet listesi ve adres çubuğundaki
 // `?sohbet=<id>` ile seçili sohbet. Anahtar yoksa tek adımlık kurulum ekranı açılır.
 import { Alert, Button, IconButton, Loader, Sheet } from '@eda/ui';
+import type { FileUIPart } from 'ai';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type ConversationListItem, createApi, type Durum } from '../lib/api.ts';
 import type { EdaUIMessage } from '../lib/chat-types.ts';
 import { applyTheme, readTheme, type Theme } from '../lib/prefs.ts';
-import { ChatScreen } from './chat/chat-screen.tsx';
+import { ChatScreen, type FirstMessage } from './chat/chat-screen.tsx';
 import type { ComposerMode } from './chat/composer.tsx';
 import { Home } from './chat/home.tsx';
 import { SettingsDialog } from './settings/settings-dialog.tsx';
@@ -17,7 +18,7 @@ type Open =
   | { kind: 'home' }
   | { kind: 'loading'; id: string }
   | { kind: 'missing'; id: string }
-  | { kind: 'chat'; id: string; messages: EdaUIMessage[]; first: string | null };
+  | { kind: 'chat'; id: string; messages: EdaUIMessage[]; first: FirstMessage | null };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -113,10 +114,10 @@ export function App() {
   }, [openConversation]);
 
   const start = useCallback(
-    async (text: string) => {
+    async (text: string, files: FileUIPart[]) => {
       const { id } = await api.createConversation();
       setUrl(id);
-      setOpen({ kind: 'chat', id, messages: [], first: text });
+      setOpen({ kind: 'chat', id, messages: [], first: { text, files } });
     },
     [api],
   );
@@ -205,7 +206,9 @@ export function App() {
             />
           </header>
           <main id="icerik" className="flex min-h-0 flex-1 flex-col">
-            {open.kind === 'home' && <Home onStart={start} mode={mode} onModeChange={setMode} />}
+            {open.kind === 'home' && (
+              <Home api={api} onStart={start} mode={mode} onModeChange={setMode} />
+            )}
             {open.kind === 'loading' && (
               <div className="flex flex-1 items-center justify-center">
                 <Loader label="Sohbet yükleniyor" />

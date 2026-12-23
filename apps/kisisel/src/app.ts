@@ -12,8 +12,17 @@ import { AppError, fieldIssueOf, httpStatusOf, toEnvelope } from '@eda/contracts
 import { ChatStopRequest, ChatTurnRequest } from '@eda/contracts/stream';
 import type { EdaLogger } from '@eda/observability/logger';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
+import {
+  ExtractError,
+  type ExtractReason,
+  extract,
+  MAX_FILE_BYTES,
+  type OcrPort,
+} from './extract/index.ts';
+import { type FileStore, safeName } from './files.ts';
 import { type KeyVerifier, Settings } from './settings.ts';
 
 export const ACTOR = { orgId: 'kisisel', userId: 'kisisel' } as const;
@@ -31,6 +40,8 @@ export interface KisiselAppDeps {
   readonly dataDir: string;
   /** Derlenmiş arayüzün klasörü (`ui/out`); yoksa yalnız API sunulur. */
   readonly uiDir?: string | null;
+  readonly files: FileStore;
+  readonly ocr: OcrPort;
   readonly uuid: () => string;
 }
 
@@ -165,6 +176,69 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
   app.delete('/api/ayarlar/anahtar', (c) => {
     deps.settings.clearApiKey();
     return c.json({ ok: true, anahtar: deps.settings.keyStatus() });
+  });
+
+  // ---- ekler (yükleme anında metin çıkarılır; özgün dosya saklanmaz)
+  const EXTRACT_STATUS: Record<ExtractReason, { code: string; status: 413 | 415 | 422 | 503 }> = {
+    tur: { code: 'FILE_TYPE_NOT_ALLOWED', status: 415 },
+    buyuk: { code: 'FILE_TOO_LARGE', status: 413 },
+    bozuk: { code: 'FILE_NO_TEXT_LAYER', status: 422 },
+    metin_yok: { code: 'FILE_NO_TEXT_LAYER', status: 422 },
+    ocr_veri: { code: 'FILE_OCR_UNAVAILABLE', status: 503 },
+  };
+  const extractFailure = (c: Context, reason: ExtractReason) => {
+    const { code, status } = EXTRACT_STATUS[reason];
+    return c.json(
+      {
+        error: { code, reason, message: new ExtractError(reason).message, requestId: deps.uuid() },
+      },
+      status,
+    );
+  };
+
+  app.post(
+    '/api/ekler',
+    bodyLimit({
+      maxSize: MAX_FILE_BYTES + 64 * 1024,
+      onError: (c) => extractFailure(c, 'buyuk'),
+    }),
+    async (c) => {
+      const form = await c.req.formData().catch(() => null);
+      const file = form?.get('dosya');
+      if (!(file instanceof File)) {
+        throw new AppError('VALIDATION_FAILED', {
+          fields: [{ path: 'body.dosya', issue: 'required' }],
+        });
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const name = safeName(file.name);
+      try {
+        const extracted = await extract(bytes, name, deps.ocr);
+        const stored = deps.files.add(deps.uuid(), name, bytes.byteLength, extracted);
+        // Ek adı ve metni günlüğe yazılmaz (müvekkil verisi).
+        deps.logger.info({
+          event: 'file.added',
+          fileType: stored.fileType,
+          chars: stored.chars,
+          ocr: stored.ocr,
+        });
+        return c.json(stored, 201);
+      } catch (err) {
+        if (err instanceof ExtractError) {
+          deps.logger.info({ event: 'file.rejected', reason: err.reason });
+          return extractFailure(c, err.reason);
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.delete('/api/ekler/:id', (c) => {
+    const id = c.req.param('id');
+    if (!UUID.test(id) || !deps.files.removeUnbound(id)) {
+      throw new AppError('FILE_NOT_FOUND');
+    }
+    return c.body(null, 204);
   });
 
   // ---- sohbetler
