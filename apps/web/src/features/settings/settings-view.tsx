@@ -33,12 +33,13 @@ import {
   type PasswordIssue,
   passwordIssue,
   roleKey,
-  SETTINGS_GROUPS,
   type SettingsModel,
   type SettingsTab,
   STEP_UP_CODES,
+  settingsGroupsFor,
   stepUpHref,
   verificationKey,
+  visibleTab,
 } from './settings-model.ts';
 
 export type SettingsLoadState = 'loading' | 'ready' | 'error';
@@ -47,6 +48,8 @@ export interface SettingsViewProps {
   readonly state: SettingsLoadState;
   /** Sekme durumu dışarıdan verilmezse `profile` açılır (test ve derin bağlantı için). */
   readonly initialTab?: SettingsTab;
+  /** Kişisel kurulum: yalnız profil, görünüm ve API anahtarı bölümleri; doğrulama rozeti yok. */
+  readonly personal?: boolean;
   /** Bölüm değişince çağrılır (adres çubuğu eşitlemesi; `settings-home.tsx`). */
   readonly onTabChange?: (tab: SettingsTab) => void;
   readonly model: SettingsModel | null;
@@ -441,7 +444,10 @@ function OrgPanel({ model }: { model: SettingsModel }) {
 export function SettingsView(props: SettingsViewProps) {
   const t = useTranslations('settings');
   const tl = useTranslations('legal');
-  const [tab, setTab] = useState<SettingsTab>(props.initialTab ?? 'profile');
+  const personal = props.personal === true;
+  const [rawTab, setTab] = useState<SettingsTab>(props.initialTab ?? 'profile');
+  const tab = visibleTab(rawTab, personal);
+  const groups = settingsGroupsFor(personal);
   const model = props.model;
 
   if (props.state === 'loading') {
@@ -527,7 +533,7 @@ export function SettingsView(props: SettingsViewProps) {
         return (
           <>
             <AiPanel mode={props.mode} onMode={props.onMode} />
-            <AiKeysPanel {...props.apiKeys} />
+            <AiKeysPanel {...props.apiKeys} personal={personal} />
           </>
         );
       case 'notifications':
@@ -558,7 +564,7 @@ export function SettingsView(props: SettingsViewProps) {
           <p className="truncate text-body-sm text-fg-muted">{model.email}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {vkey !== null && (
+          {vkey !== null && !personal && (
             <Badge tone={VERIFICATION_TONE[vkey]} icon="status.verified">
               {t(vkey)}
             </Badge>
@@ -577,7 +583,7 @@ export function SettingsView(props: SettingsViewProps) {
             aria-label={t('tabsLabel')}
             value={tab}
             onChange={(e) => select(e.target.value as SettingsTab)}
-            options={SETTINGS_GROUPS.flatMap((g) =>
+            options={groups.flatMap((g) =>
               g.tabs.map((k) => ({
                 value: k,
                 label: `${t(`groups.${g.key}`)} · ${t(`tabs.${k}`)}`,
@@ -589,7 +595,7 @@ export function SettingsView(props: SettingsViewProps) {
           aria-label={t('tabsLabel')}
           className="sticky top-4 hidden w-56 shrink-0 flex-col gap-5 lg:flex"
         >
-          {SETTINGS_GROUPS.map((g) => (
+          {groups.map((g) => (
             <div key={g.key} className="flex flex-col gap-0.5">
               <p className="px-3 pb-1 text-caption font-medium text-fg-subtle">
                 {t(`groups.${g.key}`)}

@@ -2,7 +2,7 @@
 // process.env yalnız bu dosyada okunur. Hata çıktısı yalnız değişken/dosya adlarını içerir.
 // system_settings katmanı P03'te eklenir.
 import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
-import { type ApiEnv, parseEnv, SECRET_FILE_VARS } from '@eda/contracts/config/env';
+import { type ApiEnv, parseEnv, requiredSecretFileVars } from '@eda/contracts/config/env';
 import { Secrets } from './secrets.ts';
 
 export type Endpoint = { host: string; port: number };
@@ -42,7 +42,7 @@ export function loadConfig(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): ApiConfig {
   const env = parseEnv('api', source);
-  const secrets = Secrets.fromFiles(env, SECRET_FILE_VARS.api);
+  const secrets = Secrets.fromFiles(env, requiredSecretFileVars('api', env));
   const d = CONFIG_DEFAULTS;
   return {
     env,

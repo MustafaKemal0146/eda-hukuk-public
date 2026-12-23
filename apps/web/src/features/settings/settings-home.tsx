@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AuthApiError } from '../../lib/auth-api.ts';
 import { useComposerMode, writeComposerMode } from '../chat/composer-mode-store.ts';
+import { usePersonalMode } from '../shell/personal-mode.tsx';
 import {
   applyUiPrefs,
   type Density,
@@ -57,6 +58,7 @@ export function SettingsHome() {
   const [density, setDensity] = useState<Density>('comfortable');
   // Varsayılan yanıt modu, sohbet yazma alanının hatırladığı tercihle AYNI kayıttır.
   const mode = useComposerMode();
+  const personal = usePersonalMode();
   const router = useRouter();
   const pathname = usePathname();
   const initialTab = tabOfSlug(useSearchParams().get('bolum'));
@@ -169,6 +171,7 @@ export function SettingsHome() {
 
   return (
     <SettingsView
+      personal={personal}
       state={state}
       model={model}
       requestId={requestId}
@@ -201,7 +204,12 @@ export function SettingsHome() {
         onSource: (source: AiKeySource) => void runKeyAction(() => chooseKeySource(source)),
         onSaveOrg: (apiKey) => runKeyAction(() => saveOrgKey(apiKey)),
         onRemoveOrg: () => void runKeyAction(removeOrgKey),
-        onSaveOwn: (apiKey) => runKeyAction(() => saveOwnKey(apiKey)),
+        onSaveOwn: (apiKey) =>
+          runKeyAction(async () => {
+            const saved = await saveOwnKey(apiKey);
+            // Kişisel kurulumda tek anahtar vardır: kaydedilen anahtar hemen kullanılmaya başlar.
+            return personal && saved.source !== 'own' ? chooseKeySource('own') : saved;
+          }),
         onRemoveOwn: () => void runKeyAction(removeOwnKey),
       }}
       notifications={{

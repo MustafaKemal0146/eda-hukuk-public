@@ -26,6 +26,11 @@ export interface AiKeysPanelProps {
   readonly onRemoveOrg: () => void;
   readonly onSaveOwn: (apiKey: string) => Promise<AiKeySaveProblem | null>;
   readonly onRemoveOwn: () => void;
+  /**
+   * Kişisel kurulum: tek kullanıcı, büro anahtarı ve kaynak seçimi yoktur; yalnız kendi anahtarı gösterilir
+   * (kaydedilince kaynak `own` yapılır; bkz. `settings-home.tsx`).
+   */
+  readonly personal?: boolean;
 }
 
 export function AiKeysPanel(props: AiKeysPanelProps) {
@@ -60,7 +65,8 @@ export function AiKeysPanel(props: AiKeysPanelProps) {
     );
   }
 
-  const missing = missingSource(keys);
+  const personal = props.personal === true;
+  const missing = personal ? (keys.usable ? null : 'own') : missingSource(keys);
   return (
     <section
       id="api-anahtari"
@@ -83,37 +89,42 @@ export function AiKeysPanel(props: AiKeysPanelProps) {
         )}
         {missing !== null && (
           <Alert tone="warning" live>
-            {t(missing === 'org' ? 'missing.org' : 'missing.own')}
+            {t(personal ? 'personal.missing' : missing === 'org' ? 'missing.org' : 'missing.own')}
           </Alert>
         )}
-        <div className="flex flex-col gap-3">
-          <h3 className="text-body-sm font-medium text-fg">{t('sourceTitle')}</h3>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={keys.source === 'org' ? 'primary' : 'outline'}
-              aria-pressed={keys.source === 'org'}
-              disabled={props.busy || !canUseOrgSource(keys)}
-              onClick={() => props.onSource('org')}
-            >
-              {t('useOrg')}
-            </Button>
-            <Button
-              variant={keys.source === 'own' ? 'primary' : 'outline'}
-              aria-pressed={keys.source === 'own'}
-              disabled={props.busy}
-              onClick={() => props.onSource('own')}
-            >
-              {t('useOwn')}
-            </Button>
+        {personal && <p className="text-body-sm text-fg-muted">{t('personal.body')}</p>}
+        {!personal && (
+          <div className="flex flex-col gap-3">
+            <h3 className="text-body-sm font-medium text-fg">{t('sourceTitle')}</h3>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant={keys.source === 'org' ? 'primary' : 'outline'}
+                aria-pressed={keys.source === 'org'}
+                disabled={props.busy || !canUseOrgSource(keys)}
+                onClick={() => props.onSource('org')}
+              >
+                {t('useOrg')}
+              </Button>
+              <Button
+                variant={keys.source === 'own' ? 'primary' : 'outline'}
+                aria-pressed={keys.source === 'own'}
+                disabled={props.busy}
+                onClick={() => props.onSource('own')}
+              >
+                {t('useOwn')}
+              </Button>
+            </div>
+            {!canUseOrgSource(keys) && <p className="text-caption text-fg-muted">{t('orgNone')}</p>}
           </div>
-          {!canUseOrgSource(keys) && <p className="text-caption text-fg-muted">{t('orgNone')}</p>}
-        </div>
-        <OrgKeySlot
-          keys={keys}
-          busy={props.busy}
-          onSave={props.onSaveOrg}
-          onRemove={props.onRemoveOrg}
-        />
+        )}
+        {!personal && (
+          <OrgKeySlot
+            keys={keys}
+            busy={props.busy}
+            onSave={props.onSaveOrg}
+            onRemove={props.onRemoveOrg}
+          />
+        )}
         <OwnKeySlot
           keys={keys}
           busy={props.busy}

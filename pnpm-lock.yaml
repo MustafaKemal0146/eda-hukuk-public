@@ -347,6 +347,9 @@ importers:
       '@hono/zod-openapi':
         specifier: 'catalog:'
         version: 1.6.3(hono@4.13.13)(zod@4.6.5)
+      '@modelcontextprotocol/server':
+        specifier: 'catalog:'
+        version: 2.3.1
       '@node-rs/argon2':
         specifier: 'catalog:'
         version: 2.2.2
@@ -381,6 +384,9 @@ importers:
       '@eda/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@modelcontextprotocol/client':
+        specifier: 'catalog:'
+        version: 2.3.1
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.1

@@ -209,6 +209,92 @@ describe('Veri sınıfı kapısı (020 §4.5)', () => {
   });
 });
 
+describe('Kişisel kurulum kapısı (EDA_ENV=personal)', () => {
+  // Kurumsal politikadaki gibi Anthropic kapalı ve yalnız public: kişisel kapı bunları kullanıcı adına geçer.
+  const anthropicModel = (alias: 'edai-flash' | 'edai-pro', modelId: string) => ({
+    alias,
+    providerId: 'anthropic',
+    modelId,
+    label: modelId,
+    thinking: 'off' as const,
+    maxOutputTokens: 8000,
+    capabilities: { tools: true, strictTools: false },
+  });
+  const PERSONAL = AiCatalog.parse({
+    providers: [
+      ...CATALOG.providers,
+      {
+        id: 'anthropic',
+        kind: 'anthropic',
+        region: 'US',
+        enabled: false,
+        priority: 30,
+        allowedDataClasses: ['public'],
+        baseUrl: null,
+        secretRef: 'anthropic_api_key',
+      },
+      {
+        id: 'anthropic-eu',
+        kind: 'anthropic',
+        region: 'EU',
+        enabled: false,
+        priority: 25,
+        allowedDataClasses: ['public'],
+        baseUrl: null,
+        secretRef: null,
+      },
+    ],
+    models: [
+      ...CATALOG.models,
+      anthropicModel('edai-flash', 'claude-flash'),
+      anthropicModel('edai-pro', 'claude-pro'),
+      { ...anthropicModel('edai-flash', 'claude-eu'), providerId: 'anthropic-eu' },
+    ],
+  });
+  const gate = (
+    conversationClass: 'public' | 'client' | 'case',
+    alias = 'edai-flash' as const,
+  ) => ({
+    alias,
+    origins: ['user_text' as const, 'attachment' as const],
+    conversationClass,
+    publicModeDeclared: false,
+  });
+  it('her veri sınıfında yalnız doğrudan Anthropic sağlayıcısı seçilir', () => {
+    for (const cls of ['public', 'client', 'case'] as const) {
+      const d = decide(
+        PERSONAL,
+        { edaEnv: 'personal', mockLlm: false, devRealLlm: null },
+        gate(cls),
+      );
+      expect(d.ok).toBe(true);
+      if (!d.ok) continue;
+      expect(d.candidates.map((c) => c.provider.id)).toEqual(['anthropic']);
+      expect(d.flags).toEqual(['personal']);
+      expect(d.notices).toEqual([]);
+    }
+  });
+  it('pro takma adı Anthropic pro modeline gider', () => {
+    const d = decide(
+      PERSONAL,
+      { edaEnv: 'personal', mockLlm: false, devRealLlm: null },
+      gate('client', 'edai-pro' as never),
+    );
+    expect(d.ok && d.candidates.map((c) => c.model.modelId)).toEqual(['claude-pro']);
+  });
+  it('mock kişisel kurulumda yasak; katalogda Anthropic yoksa sağlayıcı yok', () => {
+    expect(
+      decide(CATALOG, { edaEnv: 'personal', mockLlm: true, devRealLlm: null }, gate('client')),
+    ).toEqual({ ok: false, code: 'AI_MOCK_FORBIDDEN' });
+    expect(
+      decide(PERSONAL, { edaEnv: 'personal', mockLlm: true, devRealLlm: null }, gate('client')),
+    ).toEqual({ ok: false, code: 'AI_MOCK_FORBIDDEN' });
+    expect(
+      decide(CATALOG, { edaEnv: 'personal', mockLlm: false, devRealLlm: null }, gate('client')),
+    ).toEqual({ ok: false, code: 'AI_POLICY_NO_PROVIDER' });
+  });
+});
+
 describe('Araçlı tur (mock senaryo chat_tool_search)', () => {
   it('paralel araçlar, etiketler, pipeline olayları, giden istemde PII yok', async () => {
     const gateway = createGateway({

@@ -45,7 +45,8 @@ export function buildCsp(nonce: string, env: EdaEnv): string {
     "manifest-src 'self'",
     "media-src 'none'",
   ];
-  if (!dev) directives.push('upgrade-insecure-requests');
+  // Kişisel kurulum loopback'te düz http ile sunulur: yükseltme alt istekleri kırardı.
+  if (!dev && env !== 'personal') directives.push('upgrade-insecure-requests');
   return directives.join('; ');
 }
 

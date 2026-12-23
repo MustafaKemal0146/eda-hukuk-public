@@ -37,6 +37,8 @@ export interface TenantVar {
   readonly mfaRequiredAll: boolean;
   /** Koşullu izinlerde okunan büro ayarı alt kümesi (042 Açık Soru 3). */
   readonly settings?: PermissionSettings;
+  /** Kişisel kurulum (`EDA_ENV=personal`): tek yerel kullanıcı, MFA politikası uygulanmaz. */
+  readonly personal?: true;
 }
 
 export type SurfaceEnv = {

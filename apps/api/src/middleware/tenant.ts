@@ -22,7 +22,12 @@ export interface TenantDb {
   withUserScope<T>(ctx: { userId: string }, fn: (tx: UserTx) => Promise<T>): Promise<T>;
 }
 
-export function tenant(db: TenantDb): MiddlewareHandler<SurfaceEnv> {
+export interface TenantOptions {
+  /** Kişisel kurulum: bağlama `personal: true` yazılır (MFA politikası uygulanmaz). */
+  readonly personal?: boolean;
+}
+
+export function tenant(db: TenantDb, opts: TenantOptions = {}): MiddlewareHandler<SurfaceEnv> {
   return async (c, next) => {
     const meta = c.get('routeMeta');
     const s = c.get('session');
@@ -77,6 +82,7 @@ export function tenant(db: TenantDb): MiddlewareHandler<SurfaceEnv> {
           orgKind: org.kind,
           mfaRequiredAll: row?.mfa_required_all === true,
           ...(settings === undefined ? {} : { settings }),
+          ...(opts.personal === true ? { personal: true as const } : {}),
         };
       });
     } catch (err) {

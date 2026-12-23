@@ -1,5 +1,13 @@
 {
-  "edaEnvs": ["development", "test", "staging", "beta-synthetic", "production", "onprem"],
+  "edaEnvs": [
+    "development",
+    "test",
+    "staging",
+    "beta-synthetic",
+    "production",
+    "onprem",
+    "personal"
+  ],
   "names": [
     "ACME_DNS_API_TOKEN_FILE",
     "ACME_DNS_PROVIDER",
@@ -108,6 +116,7 @@
     "MAX_UPLOAD_MB",
     "MB",
     "MCP_PORT",
+    "MCP_SERVER_TOKEN_FILE",
     "MOCK_LLM",
     "MODEL_ID",
     "MVP",

@@ -2,7 +2,7 @@
 // üreticisi) → appAuth + kimlik zinciri (P04a) → iki sunucu → sinyaller. PG havuzları ilk kullanımda
 // kurulur (@eda/db); rol güvenceleri P03 dışı iştir (AS).
 import type { Server } from 'node:http';
-import { EnvValidationError } from '@eda/contracts/config/env';
+import { EnvValidationError, isSliceEnv } from '@eda/contracts/config/env';
 import { parseKekFile } from '@eda/crypto';
 import { closeDefaultPool, withNoTenant, withTenant, withUserScope } from '@eda/db';
 import { createLogger, type LogLevel } from '@eda/observability/logger';
@@ -35,6 +35,7 @@ import type { RuntimeState } from './context/types.ts';
 import { createReadiness } from './health/ready.ts';
 import { tcpReachable } from './health/tcp-check.ts';
 import { setupIdentity } from './identity.ts';
+import { createEdaMcpHandler } from './mcp/server.ts';
 import { uuidv7 } from './middleware/request-id.ts';
 import { anthropicVerifier } from './services/ai-keys/crypto.ts';
 import { createPlatformKeyGate } from './services/ai-keys/platform-gate.ts';
@@ -102,7 +103,7 @@ const common = {
 const mcp = lazyMcp(config, logger);
 const chat = createChatDeps(config, logger, mcp);
 const research = createResearchDeps(config, createMcpLiveSource(mcp), () => uuidv7());
-const devSlice = config.env.EDA_ENV === 'development' || config.env.EDA_ENV === 'test';
+const devSlice = isSliceEnv(config.env.EDA_ENV);
 const kunyeChecks = devSlice
   ? { checker: new KunyeChecker(mcp), uuid: () => uuidv7(), now: () => new Date() }
   : undefined;
@@ -189,11 +190,36 @@ if (chat && identitySetup.surface?.aiKeys) {
   }
 }
 
+// Yerel MCP sunucusu (`/mcp`): yalnız kişisel kurulumda ve yerel anahtar dosyası tanımlıysa.
+const personalIdentity = identitySetup.surface?.personal;
+const mcpServer =
+  config.env.MCP_SERVER_TOKEN_FILE !== undefined && personalIdentity !== undefined
+    ? {
+        token: config.secrets.get('MCP_SERVER_TOKEN_FILE'),
+        handler: createEdaMcpHandler(
+          {
+            actor: () => personalIdentity.actor(),
+            ...(chat ? { chat } : {}),
+            ...(research ? { research } : {}),
+            ...(kunyeChecks ? { kunyeChecks } : {}),
+            uuid: () => uuidv7(),
+            now: () => new Date(),
+          },
+          {
+            version: config.version,
+            onerror: (err) => logger.warn({ event: 'mcp.handler_error', err_name: err.name }),
+          },
+        ),
+      }
+    : undefined;
+if (mcpServer) logger.info({ event: 'mcp.server_enabled' });
+
 const appSurface = createAppSurface({
   ...common,
   surface: 'app',
   ready,
   identity: identitySetup.surface,
+  ...(mcpServer ? { mcp: mcpServer } : {}),
   ...(chat ? { chat } : {}),
   ...(research ? { research } : {}),
   ...(kunyeChecks ? { kunyeChecks } : {}),
