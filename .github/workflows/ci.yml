@@ -64,6 +64,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # `make setup` ile aynı hazırlık: env dosyaları, araç imajı, bağımlılıklar, geliştirme sırları.
+      - name: PGDG paket sürümleri (geçici tanı)
+        run: |
+          docker run --rm postgres:18.6-trixie bash -c 'apt-get update >/dev/null 2>&1; apt-cache policy pgbackrest postgresql-18-pg-textsearch; apt-cache madison pgbackrest postgresql-18-pg-textsearch'
       - name: Hazırlık
         run: |
           cp infra/compose/env/dev.env.example infra/compose/env/dev.env
