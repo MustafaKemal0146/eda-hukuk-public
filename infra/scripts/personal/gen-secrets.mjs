@@ -6,7 +6,15 @@
 //
 // Kullanım: node gen-secrets.mjs <hedef-dizin>
 import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const b64url = (buf) => buf.toString('base64url');
@@ -136,7 +144,10 @@ export function generate(dir) {
     generated += 1;
   }
   // Eşli anahtarlar birlikte üretilir (biri eksikse ikisi de yenilenir).
-  if (nonEmpty(join(dir, 'internal_jwt_private_key')) && nonEmpty(join(dir, 'internal_jwt_public_key'))) {
+  if (
+    nonEmpty(join(dir, 'internal_jwt_private_key')) &&
+    nonEmpty(join(dir, 'internal_jwt_public_key'))
+  ) {
     kept += 2;
   } else {
     const j = jwtPair();
@@ -150,7 +161,11 @@ export function generate(dir) {
   } else {
     const v = vapidPair();
     put(dir, 'vapid_private_key', v.privateKey);
-    put(dir, 'derived.env', `# Üretildi; yalnız genel değerler, sır içermez.\nVAPID_PUBLIC_KEY=${v.publicKey}\n`);
+    put(
+      dir,
+      'derived.env',
+      `# Üretildi; yalnız genel değerler, sır içermez.\nVAPID_PUBLIC_KEY=${v.publicKey}\n`,
+    );
     generated += 2;
   }
   return { generated, kept };
@@ -158,11 +173,14 @@ export function generate(dir) {
 
 /** `derived.env` içindeki genel VAPID anahtarı (test ve başlatıcı için). */
 export function readVapidPublic(dir) {
-  const m = /^VAPID_PUBLIC_KEY=([A-Za-z0-9_-]+)$/m.exec(readFileSync(join(dir, 'derived.env'), 'utf8'));
+  const m = /^VAPID_PUBLIC_KEY=([A-Za-z0-9_-]+)$/m.exec(
+    readFileSync(join(dir, 'derived.env'), 'utf8'),
+  );
   return m ? m[1] : null;
 }
 
-const isMain = process.argv[1] !== undefined && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+const isMain =
+  process.argv[1] !== undefined && import.meta.url === new URL(`file://${process.argv[1]}`).href;
 if (isMain) {
   const dir = process.argv[2];
   if (!dir) {

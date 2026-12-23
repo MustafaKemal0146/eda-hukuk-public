@@ -19,7 +19,7 @@ const run = (dir: string): string => {
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'eda-kisisel-')), 'sirlar');
 
 describe('kişisel kurulum sırları', () => {
-  it("compose tabanındaki her sır dosyası üretilir", () => {
+  it('compose tabanındaki her sır dosyası üretilir', () => {
     const dir = fresh();
     run(dir);
     const compose = parse(readFileSync(join(ROOT, 'infra/compose/compose.yaml'), 'utf8')) as {
@@ -56,7 +56,10 @@ describe('kişisel kurulum sırları', () => {
       readFileSync(join(dir, 'derived.env'), 'utf8'),
     )?.[1];
     assert.equal(Buffer.from(vapidPub ?? '', 'base64url').length, 65);
-    assert.equal(Buffer.from(readFileSync(join(dir, 'vapid_private_key'), 'utf8'), 'base64url').length, 32);
+    assert.equal(
+      Buffer.from(readFileSync(join(dir, 'vapid_private_key'), 'utf8'), 'base64url').length,
+      32,
+    );
   });
 
   it('ikinci koşu hiçbir dosyayı değiştirmez; elle doldurulan dosyaya dokunmaz', () => {
