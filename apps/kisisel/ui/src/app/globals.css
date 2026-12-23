@@ -1,6 +1,7 @@
 /* Kişisel arayüz stilleri: kurumsal web ile aynı tasarım sistemi (051 §15). Ham renk yazılmaz. */
 @import "@eda/ui/styles/theme.css";
 @import "@eda/ui/styles/base.css";
+@import "@eda/ui/styles/paper.css";
 
 @source "../../../../../packages/ui/src";
 @source "../";

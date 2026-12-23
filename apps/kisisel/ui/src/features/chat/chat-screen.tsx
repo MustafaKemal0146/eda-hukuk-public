@@ -115,6 +115,7 @@ export function ChatScreen({
   onModeChange,
   onTurnFinished,
   onOpenSettings,
+  onToDocument,
 }: {
   api: Api;
   conversationId: string;
@@ -125,6 +126,8 @@ export function ChatScreen({
   onModeChange: (mode: ComposerMode) => void;
   onTurnFinished: () => void;
   onOpenSettings: () => void;
+  /** Yanıtı yeni bir dilekçe olarak açar (atıflar künye metniyle). */
+  onToDocument: (markdown: string) => Promise<void>;
 }) {
   const [pipelineLabel, setPipelineLabel] = useState<string | null>(null);
   const [turnError, setTurnError] = useState<{ code: string | null; message: string } | null>(null);
@@ -214,6 +217,8 @@ export function ChatScreen({
     }),
     [sourceMap, statuses],
   );
+
+  const [exportingId, setExportingId] = useState<string | null>(null);
 
   const copy = async (message: EdaUIMessage) => {
     const { answer } = splitMessageText(message);
@@ -313,6 +318,21 @@ export function ChatScreen({
                             {sourceCount} kaynak
                           </Button>
                         )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leadingIcon="nav.documents"
+                          loading={exportingId === m.id}
+                          onClick={() => {
+                            setExportingId(m.id);
+                            // Atıf etiketleri künye metnine çevrilir; kaynaklar sonda liste olarak kalır.
+                            void onToDocument(
+                              serializeForCopy(answer, sourceMap, '## Dayanılan kaynaklar'),
+                            ).finally(() => setExportingId(null));
+                          }}
+                        >
+                          Dilekçeye aktar
+                        </Button>
                         <MessageActions
                           className="ml-auto"
                           labels={{

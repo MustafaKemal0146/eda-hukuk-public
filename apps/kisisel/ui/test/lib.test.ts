@@ -2,7 +2,7 @@
 // çubuğundaki sohbet kimliği, kaynak künyesi metinleri, güvenli bağlantı, tema ve karşılama.
 import { ChatTurnRequest, type SourceItem } from '@eda/contracts/stream';
 import { describe, expect, it } from 'vitest';
-import { conversationIdFromUrl } from '../src/features/app.tsx';
+import { conversationIdFromUrl, routeFromUrl } from '../src/features/app.tsx';
 import {
   acceptsName,
   attachmentIdsOf,
@@ -84,6 +84,10 @@ describe('istek gövdesi', () => {
     expect(conversationIdFromUrl(`?sohbet=${ID}`)).toBe(ID);
     expect(conversationIdFromUrl('?sohbet=../../etc')).toBeNull();
     expect(conversationIdFromUrl('')).toBeNull();
+    expect(routeFromUrl(`?dilekce=${ID}`)).toEqual({ kind: 'doc', id: ID });
+    expect(routeFromUrl(`?sohbet=${ID}`)).toEqual({ kind: 'chat', id: ID });
+    expect(routeFromUrl(`?dilekce=x&sohbet=${ID}`)).toEqual({ kind: 'chat', id: ID });
+    expect(routeFromUrl('?dilekce=../../etc')).toBeNull();
   });
 });
 

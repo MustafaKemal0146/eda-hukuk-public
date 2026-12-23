@@ -9,6 +9,7 @@
     "./diff": "./src/diff/index.ts",
     "./docast": "./src/docast/index.ts",
     "./hash": "./src/hash/canonical.ts",
+    "./office": "./src/office/index.ts",
     "./schema": "./src/schema/index.ts",
     "./validate": "./src/validate/index.ts"
   },

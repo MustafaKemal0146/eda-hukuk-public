@@ -12,6 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { ACTOR, createKisiselApp } from './app.ts';
 import { HOST, loadConfig } from './config/index.ts';
 import { createChatDeps, createResearch, inProcessMcp, sourceBackend } from './deps.ts';
+import { DocumentStore } from './documents.ts';
 import { createOcr } from './extract/ocr.ts';
 import { FileStore } from './files.ts';
 import { createEdaMcpHandler, serveEdaStdio } from './mcp/server.ts';
@@ -30,6 +31,7 @@ const store = Store.open(config.dataDir);
 const settings = new Settings(store);
 const uuid = () => crypto.randomUUID();
 const files = new FileStore(store);
+const documents = new DocumentStore(store);
 const mcp = inProcessMcp(logger);
 const chat = createChatDeps({
   store,
@@ -81,6 +83,8 @@ function runApp(): void {
     version: pkg.version,
     dataDir: config.dataDir,
     files,
+    documents,
+
     ocr,
     mcp: {
       handler: createEdaMcpHandler(toolDeps, { version: pkg.version, onerror }),

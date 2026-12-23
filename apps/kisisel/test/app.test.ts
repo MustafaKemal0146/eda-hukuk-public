@@ -13,6 +13,7 @@ import { createKisiselApp } from '../src/app.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
 import { createChatDeps, inProcessMcp } from '../src/deps.ts';
+import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
 import { type KeyVerifier, Settings } from '../src/settings.ts';
 import { DB_FILE, Store } from '../src/store.ts';
@@ -71,6 +72,7 @@ function setup(
   const settings = new Settings(store);
   const uuid = () => crypto.randomUUID();
   const files = new FileStore(store);
+  const documents = new DocumentStore(store);
   const chat = createChatDeps({
     store,
     settings,
@@ -91,6 +93,8 @@ function setup(
     version: '0.0.0-test',
     dataDir: opts.dataDir ?? '/yok',
     files,
+    documents,
+
     ocr: { recognize: async () => 'Kiracı 31.12.2027 tarihinde boşaltmayı üstlenir.' },
     uiDir: opts.uiDir ?? null,
     uuid,

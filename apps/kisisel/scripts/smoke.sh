@@ -48,6 +48,14 @@ grep -q '"ocr":true' <<<"${ocr}" || fail "resim okunamadı: ${ocr}"
 code="$(curl -s -o /dev/null -w '%{http_code}' -F "dosya=@scripts/smoke.sh" -H "Origin: ${BASE}" "${BASE}/api/ekler")"
 [ "${code}" = "415" ] || fail "desteklenmeyen tür reddedilmedi (${code})"
 
+# Dilekçe: sohbet taslağından oluştur, Word indir (geçerli ZIP imzası).
+doc_json="$(curl -fsS -X POST -H 'content-type: application/json' -H "origin: ${BASE}" \
+  -d '{"markdown":"# Kira Tespit Dilekçesi\n\nKira bedelinin tespitini talep ederiz."}' "${BASE}/api/belgeler")"
+doc_id="$(sed -E 's/.*"id":"([0-9a-f-]{36})".*/\1/' <<<"${doc_json}")"
+grep -q '"baslik":"Kira Tespit Dilekçesi"' <<<"${doc_json}" || fail "dilekçe oluşturulamadı: ${doc_json}"
+curl -fsS -o "${DATA_DIR}/dilekce.docx" "${BASE}/api/belgeler/${doc_id}/word"
+[ "$(head -c 2 "${DATA_DIR}/dilekce.docx")" = "PK" ] || fail "Word çıktısı ZIP değil"
+
 # MCP (HTTP): anahtarsız 401, ayarlardaki anahtarla initialize.
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"duman","version":"1"}}}'
 MCP_H=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream')

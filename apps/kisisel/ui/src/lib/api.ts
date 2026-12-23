@@ -40,6 +40,22 @@ export type McpInfo = {
   stdio: { command: string; args: string[] };
 };
 
+/** Dilekçe listesi öğesi. */
+export type DocumentListItem = { id: string; baslik: string; guncellendi: number };
+
+/** Editör JSON'u (`@eda/editor` şeması); sunucu her kayıtta doğrular. */
+export type DocJson = { type: 'doc'; content?: unknown[]; attrs?: Record<string, unknown> };
+
+export type LoadedDocument = {
+  id: string;
+  baslik: string;
+  belge: DocJson;
+  rev: number;
+  guncellendi: number;
+};
+
+export type SavedDocument = { rev: number; baslik: string; guncellendi: number };
+
 export type SaveKeyResult =
   | { ok: true; dogrulandi: boolean }
   | { ok: false; neden: 'bicim' | 'gecersiz' };
@@ -120,6 +136,26 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
 
+    listDocuments: async () =>
+      (await json<{ items: DocumentListItem[] }>(await send('/api/belgeler'))).items,
+
+    /** Boş dilekçe ya da sohbetteki yanıttan (markdown) dilekçe. */
+    createDocument: async (input: { baslik?: string; markdown?: string } = {}) =>
+      json<LoadedDocument>(await send('/api/belgeler', { method: 'POST', ...body(input) })),
+
+    loadDocument: async (id: string) =>
+      json<LoadedDocument>(await send(`/api/belgeler/${encodeURIComponent(id)}`)),
+
+    saveDocument: async (id: string, input: { rev: number; baslik?: string; belge?: DocJson }) =>
+      json<SavedDocument>(
+        await send(`/api/belgeler/${encodeURIComponent(id)}`, { method: 'PUT', ...body(input) }),
+      ),
+
+    deleteDocument: async (id: string) => {
+      const res = await send(`/api/belgeler/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
     mcpInfo: async () => json<McpInfo>(await send('/api/mcp')),
 
     rotateMcp: async () => json<McpInfo>(await send('/api/mcp/yenile', { method: 'POST' })),
@@ -149,3 +185,7 @@ export type Api = ReturnType<typeof createApi>;
 
 export const turnUrl = (conversationId: string) =>
   `/api/sohbetler/${encodeURIComponent(conversationId)}/mesajlar`;
+
+/** Word indirme adresi (aynı kökenden GET; sunucu `Content-Disposition` ile dosya adını verir). */
+export const wordUrl = (documentId: string) =>
+  `/api/belgeler/${encodeURIComponent(documentId)}/word`;

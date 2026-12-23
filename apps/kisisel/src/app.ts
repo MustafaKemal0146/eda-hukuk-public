@@ -15,6 +15,8 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
+import { type DocumentStore, MAX_TITLE_CHARS } from './documents.ts';
+import { contentDisposition, DOCX_MIME, docxOf } from './export.ts';
 import {
   ExtractError,
   type ExtractReason,
@@ -30,6 +32,8 @@ import { type KeyVerifier, Settings } from './settings.ts';
 export const ACTOR = { orgId: 'kisisel', userId: 'kisisel' } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_JSON_BYTES = 1024 * 1024;
+/** Dilekçe kaydı: editör sınırı (1,5 MB) + zarf payı. */
+const MAX_DOC_JSON_BYTES = 2 * 1024 * 1024;
 
 export interface KisiselAppDeps {
   readonly port: number;
@@ -43,6 +47,7 @@ export interface KisiselAppDeps {
   /** Derlenmiş arayüzün klasörü (`ui/out`); yoksa yalnız API sunulur. */
   readonly uiDir?: string | null;
   readonly files: FileStore;
+  readonly documents: DocumentStore;
   readonly ocr: OcrPort;
   /** Yerel MCP sunucusu (HTTP işleyici) ve stdio ile başlatma komutu (ayarlarda gösterilir). */
   readonly mcp?: {
@@ -56,13 +61,20 @@ function allowedHosts(port: number): Set<string> {
   return new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
 }
 
-async function parseJson<S extends z.ZodType>(schema: S, req: Request): Promise<z.infer<S>> {
-  const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > MAX_JSON_BYTES)
-    throw new AppError('VALIDATION_FAILED', { fields: [{ path: 'body', issue: 'too_long' }] });
+async function parseJson<S extends z.ZodType>(
+  schema: S,
+  req: Request,
+  maxBytes = MAX_JSON_BYTES,
+): Promise<z.infer<S>> {
+  const tooLong = () =>
+    new AppError('VALIDATION_FAILED', { fields: [{ path: 'body', issue: 'too_long' }] });
+  if (Number(req.headers.get('content-length') ?? '0') > maxBytes) throw tooLong();
+  // Content-Length yazılmayan (parçalı) gövde de sınırlanır.
+  const text = await req.text();
+  if (Buffer.byteLength(text) > maxBytes) throw tooLong();
   let raw: unknown;
   try {
-    raw = await req.json();
+    raw = JSON.parse(text);
   } catch {
     throw new AppError('VALIDATION_FAILED', { fields: [{ path: 'body', issue: 'invalid_type' }] });
   }
@@ -318,6 +330,79 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     const body = await parseJson(ChatStopRequest, c.req.raw);
     stopTurn(chat, id, body.messageId);
     return c.body(null, 204);
+  });
+
+  // ---- dilekçeler
+  const docs = deps.documents;
+  const documentId = (c: Context): string => {
+    const id = c.req.param('id') ?? '';
+    if (!UUID.test(id)) throw new AppError('DOC_NOT_FOUND');
+    return id;
+  };
+  const DocCreate = z.strictObject({
+    baslik: z
+      .string()
+      .max(MAX_TITLE_CHARS * 2)
+      .nullish(),
+    markdown: z.string().max(200_000).nullish(),
+  });
+  const DocUpdate = z.strictObject({
+    rev: z.number().int().positive(),
+    baslik: z
+      .string()
+      .max(MAX_TITLE_CHARS * 2)
+      .optional(),
+    belge: z.unknown().optional(),
+  });
+  const docBody = (r: ReturnType<DocumentStore['get']>) => ({
+    id: r.id,
+    baslik: r.title,
+    belge: r.doc,
+    rev: r.rev,
+    guncellendi: r.updatedAt,
+  });
+
+  app.get('/api/belgeler', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      items: docs.list().map((d) => ({ id: d.id, baslik: d.title, guncellendi: d.updatedAt })),
+    });
+  });
+  app.post('/api/belgeler', async (c) => {
+    const body = await parseJson(DocCreate, c.req.raw);
+    const r = docs.create(deps.uuid(), {
+      title: body.baslik ?? null,
+      markdown: body.markdown ?? null,
+    });
+    deps.logger.info({ event: 'document.created', fromChat: (body.markdown ?? '') !== '' });
+    return c.json(docBody(r), 201);
+  });
+  app.get('/api/belgeler/:id', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(docBody(docs.get(documentId(c))));
+  });
+  app.put('/api/belgeler/:id', async (c) => {
+    const id = documentId(c);
+    const body = await parseJson(DocUpdate, c.req.raw, MAX_DOC_JSON_BYTES);
+    const r = docs.update(id, {
+      rev: body.rev,
+      ...(body.baslik !== undefined ? { title: body.baslik } : {}),
+      ...(body.belge !== undefined ? { doc: body.belge } : {}),
+    });
+    return c.json({ rev: r.rev, baslik: r.title, guncellendi: r.updatedAt });
+  });
+  app.delete('/api/belgeler/:id', (c) => {
+    if (!docs.remove(documentId(c))) throw new AppError('DOC_NOT_FOUND');
+    return c.body(null, 204);
+  });
+  app.get('/api/belgeler/:id/word', (c) => {
+    const r = docs.get(documentId(c));
+    const bytes = docxOf(r);
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+      'Content-Type': DOCX_MIME,
+      'Content-Disposition': contentDisposition(r.title, 'docx'),
+      'Cache-Control': 'no-store',
+    });
   });
 
   app.all('/api/*', () => {

@@ -1,15 +1,22 @@
 'use client';
-// Kişisel uygulamanın kökü: durum (anahtar var mı), tema, sohbet listesi ve adres çubuğundaki
-// `?sohbet=<id>` ile seçili sohbet. Anahtar yoksa tek adımlık kurulum ekranı açılır.
+// Kişisel uygulamanın kökü: durum (anahtar var mı), tema, sohbet ve dilekçe listeleri, adres çubuğundaki
+// `?sohbet=<id>` / `?dilekce=<id>` ile seçili ekran. Anahtar yoksa tek adımlık kurulum ekranı açılır.
 import { Alert, Button, IconButton, Loader, Sheet } from '@eda/ui';
 import type { FileUIPart } from 'ai';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type ConversationListItem, createApi, type Durum } from '../lib/api.ts';
+import {
+  type ConversationListItem,
+  createApi,
+  type DocumentListItem,
+  type Durum,
+  type LoadedDocument,
+} from '../lib/api.ts';
 import type { EdaUIMessage } from '../lib/chat-types.ts';
 import { applyTheme, readTheme, type Theme } from '../lib/prefs.ts';
 import { ChatScreen, type FirstMessage } from './chat/chat-screen.tsx';
 import type { ComposerMode } from './chat/composer.tsx';
 import { Home } from './chat/home.tsx';
+import { DocumentScreen } from './document/document-screen.tsx';
 import { SettingsDialog } from './settings/settings-dialog.tsx';
 import { KeySetup } from './setup/key-setup.tsx';
 import { Sidebar } from './shell/sidebar.tsx';
@@ -18,7 +25,12 @@ type Open =
   | { kind: 'home' }
   | { kind: 'loading'; id: string }
   | { kind: 'missing'; id: string }
-  | { kind: 'chat'; id: string; messages: EdaUIMessage[]; first: FirstMessage | null };
+  | { kind: 'chat'; id: string; messages: EdaUIMessage[]; first: FirstMessage | null }
+  | { kind: 'doc-loading'; id: string }
+  | { kind: 'doc-missing'; id: string }
+  | { kind: 'doc'; id: string; doc: LoadedDocument };
+
+type Route = { kind: 'chat' | 'doc'; id: string } | null;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -27,8 +39,18 @@ export function conversationIdFromUrl(search: string): string | null {
   return id !== null && UUID.test(id) ? id : null;
 }
 
-function setUrl(id: string | null, replace = false) {
-  const url = id === null ? '/' : `/?sohbet=${id}`;
+/** Adres çubuğundaki ekran: `?dilekce=` önce bakılır; geçersiz kimlik yok sayılır. */
+export function routeFromUrl(search: string): Route {
+  const params = new URLSearchParams(search);
+  const doc = params.get('dilekce');
+  if (doc !== null && UUID.test(doc)) return { kind: 'doc', id: doc };
+  const chat = conversationIdFromUrl(search);
+  return chat === null ? null : { kind: 'chat', id: chat };
+}
+
+function setUrl(route: Route, replace = false) {
+  const url =
+    route === null ? '/' : route.kind === 'doc' ? `/?dilekce=${route.id}` : `/?sohbet=${route.id}`;
   if (window.location.pathname + window.location.search === url) return;
   if (replace) window.history.replaceState(null, '', url);
   else window.history.pushState(null, '', url);
@@ -40,6 +62,8 @@ export function App() {
   const [durumError, setDurumError] = useState(false);
   const [items, setItems] = useState<ConversationListItem[] | null>(null);
   const [listError, setListError] = useState(false);
+  const [documents, setDocuments] = useState<DocumentListItem[] | null>(null);
+  const [documentsError, setDocumentsError] = useState(false);
   const [open, setOpen] = useState<Open>({ kind: 'home' });
   const [theme, setTheme] = useState<Theme>('system');
   const [mode, setMode] = useState<ComposerMode>('fast');
@@ -64,10 +88,37 @@ export function App() {
       .catch(() => setListError(true));
   }, [api]);
 
+  const refreshDocuments = useCallback(() => {
+    api
+      .listDocuments()
+      .then((l) => {
+        setDocuments(l);
+        setDocumentsError(false);
+      })
+      .catch(() => setDocumentsError(true));
+  }, [api]);
+
+  const openDocument = useCallback(
+    (id: string, opts: { replace?: boolean; loaded?: LoadedDocument } = {}) => {
+      setNavOpen(false);
+      setUrl({ kind: 'doc', id }, opts.replace);
+      if (opts.loaded) {
+        setOpen({ kind: 'doc', id, doc: opts.loaded });
+        return;
+      }
+      setOpen({ kind: 'doc-loading', id });
+      api
+        .loadDocument(id)
+        .then((doc) => setOpen({ kind: 'doc', id, doc }))
+        .catch(() => setOpen({ kind: 'doc-missing', id }));
+    },
+    [api],
+  );
+
   const openConversation = useCallback(
     (id: string | null, opts: { replace?: boolean } = {}) => {
       setNavOpen(false);
-      setUrl(id, opts.replace);
+      setUrl(id === null ? null : { kind: 'chat', id }, opts.replace);
       if (id === null) {
         setOpen({ kind: 'home' });
         return;
@@ -92,14 +143,16 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     refreshList();
-    openConversation(conversationIdFromUrl(window.location.search), { replace: true });
-    const onPop = () =>
-      openConversation(conversationIdFromUrl(window.location.search), {
-        replace: true,
-      });
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [ready, refreshList, openConversation]);
+    refreshDocuments();
+    const go = () => {
+      const route = routeFromUrl(window.location.search);
+      if (route?.kind === 'doc') openDocument(route.id, { replace: true });
+      else openConversation(route?.id ?? null, { replace: true });
+    };
+    go();
+    window.addEventListener('popstate', go);
+    return () => window.removeEventListener('popstate', go);
+  }, [ready, refreshList, refreshDocuments, openConversation, openDocument]);
 
   // Ctrl/⌘ + Shift + O: yeni sohbet.
   useEffect(() => {
@@ -116,7 +169,7 @@ export function App() {
   const start = useCallback(
     async (text: string, files: FileUIPart[]) => {
       const { id } = await api.createConversation();
-      setUrl(id);
+      setUrl({ kind: 'chat', id });
       setOpen({ kind: 'chat', id, messages: [], first: { text, files } });
     },
     [api],
@@ -129,6 +182,24 @@ export function App() {
       refreshList();
     },
     [api, open, openConversation, refreshList],
+  );
+
+  const newDocument = useCallback(
+    async (input: { baslik?: string; markdown?: string } = {}) => {
+      const doc = await api.createDocument(input);
+      refreshDocuments();
+      openDocument(doc.id, { loaded: doc });
+    },
+    [api, refreshDocuments, openDocument],
+  );
+
+  const removeDocument = useCallback(
+    async (id: string) => {
+      await api.deleteDocument(id).catch(() => null);
+      if (open.kind !== 'home' && open.id === id) openConversation(null);
+      refreshDocuments();
+    },
+    [api, open, openConversation, refreshDocuments],
   );
 
   if (durumError) {
@@ -159,11 +230,15 @@ export function App() {
     return <KeySetup api={api} onDone={refreshDurum} />;
   }
 
-  const activeId = open.kind === 'home' ? null : open.id;
+  const isDoc = open.kind === 'doc' || open.kind === 'doc-loading' || open.kind === 'doc-missing';
+  const activeId = open.kind === 'home' || isDoc ? null : open.id;
+  const activeDocumentId = isDoc ? open.id : null;
   const title =
     open.kind === 'home'
       ? 'Yeni sohbet'
-      : (items?.find((c) => c.id === open.id)?.title ?? 'Sohbet');
+      : isDoc
+        ? (documents?.find((d) => d.id === open.id)?.baslik ?? 'Dilekçe')
+        : (items?.find((c) => c.id === open.id)?.title ?? 'Sohbet');
   const sidebar = (
     <Sidebar
       items={items}
@@ -176,6 +251,12 @@ export function App() {
         setNavOpen(false);
         setSettingsOpen(true);
       }}
+      documents={documents}
+      documentsError={documentsError}
+      activeDocumentId={activeDocumentId}
+      onNewDocument={() => void newDocument()}
+      onOpenDocument={(id) => openDocument(id)}
+      onDeleteDocument={removeDocument}
     />
   );
 
@@ -240,6 +321,39 @@ export function App() {
                 onModeChange={setMode}
                 onTurnFinished={refreshList}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onToDocument={(markdown) => {
+                  // Dilekçe adı sohbetin adından; sohbet henüz adsızsa sunucu metnin ilk satırını alır.
+                  const chatTitle = items?.find((c) => c.id === open.id)?.title;
+                  return newDocument(chatTitle ? { baslik: chatTitle, markdown } : { markdown });
+                }}
+              />
+            )}
+            {open.kind === 'doc-loading' && (
+              <div className="flex flex-1 items-center justify-center">
+                <Loader label="Dilekçe yükleniyor" />
+              </div>
+            )}
+            {open.kind === 'doc-missing' && (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <Alert
+                  tone="warning"
+                  title="Dilekçe bulunamadı"
+                  actions={
+                    <Button size="sm" variant="outline" onClick={() => void newDocument()}>
+                      Yeni dilekçe
+                    </Button>
+                  }
+                >
+                  Bu dilekçe silinmiş olabilir.
+                </Alert>
+              </div>
+            )}
+            {open.kind === 'doc' && (
+              <DocumentScreen
+                key={open.id}
+                api={api}
+                initial={open.doc}
+                onSaved={refreshDocuments}
               />
             )}
           </main>

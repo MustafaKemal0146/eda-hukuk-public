@@ -19,6 +19,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACTOR, createKisiselApp } from '../src/app.ts';
 import { createChatDeps } from '../src/deps.ts';
+import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
 import { bearerMatches, MCP_PATH } from '../src/mcp/route.ts';
 import { createEdaMcpHandler } from '../src/mcp/server.ts';
@@ -221,6 +222,7 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
   const store = Store.open(':memory:');
   const settings = new Settings(store);
   const files = new FileStore(store);
+  const documents = new DocumentStore(store);
   const chat = createChatDeps({
     store,
     settings,
@@ -251,6 +253,8 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
     version: '0.0.0-test',
     dataDir: '/yok',
     files,
+    documents,
+
     ocr: { recognize: async () => '' },
     mcp: {
       handler: createEdaMcpHandler(deps, { version: 'test' }),

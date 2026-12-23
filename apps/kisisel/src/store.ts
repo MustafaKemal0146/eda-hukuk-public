@@ -22,7 +22,7 @@ import {
 import type { ModelMessage, UIMessage } from 'ai';
 
 export const DB_FILE = 'eda-hukuk.db';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const MIGRATIONS: readonly string[] = [
   `CREATE TABLE settings (
@@ -56,6 +56,16 @@ const MIGRATIONS: readonly string[] = [
      created_at INTEGER NOT NULL
    ) STRICT;
    CREATE INDEX files_conversation ON files (conversation_id);`,
+  // 3: dilekçeler (editör JSON'u; `rev` iyimser eşzamanlılık için, iki sekme birbirini ezmesin).
+  `CREATE TABLE documents (
+     id TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     doc TEXT NOT NULL,
+     rev INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX documents_updated ON documents (updated_at DESC);`,
 ];
 
 type Row = {
