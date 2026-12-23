@@ -22,6 +22,12 @@ import {
   splitMessageText,
 } from '../src/lib/chat-types.ts';
 import { greetingFor } from '../src/lib/greeting.ts';
+import {
+  claudeCodeHttp,
+  claudeCodeStdio,
+  desktopConfig,
+  shellQuote,
+} from '../src/lib/mcp-config.ts';
 import { parseTheme } from '../src/lib/prefs.ts';
 import { accessDateOf, chipLabel, chipMeta, portalName, safeHref } from '../src/lib/sources.ts';
 
@@ -197,6 +203,31 @@ describe('ekler', () => {
     for (const n of ['a.exe', 'b.doc', 'c.udf', 'pdf']) expect(acceptsName(n)).toBe(false);
     expect(pastedName(new Date(2026, 11, 23, 9, 5), 'image/png')).toBe(
       'ekran-goruntusu-2026-12-23-0905.png',
+    );
+  });
+});
+
+describe('MCP yapılandırma metinleri', () => {
+  const info = {
+    url: 'http://127.0.0.1:8790/mcp',
+    anahtar: 'abc_DEF-123',
+    stdio: { command: '/usr/bin/node', args: ["/home/a b/Eda's/src/main.ts", '--mcp'] },
+  };
+
+  it('kabuk tırnaklama boşluk ve tek tırnakta güvenli', () => {
+    expect(shellQuote('/usr/bin/node')).toBe('/usr/bin/node');
+    expect(shellQuote("a b'c")).toBe(`'a b'\\''c'`);
+  });
+
+  it('Claude Desktop JSON ve Claude Code komutları', () => {
+    expect(JSON.parse(desktopConfig(info))).toEqual({
+      mcpServers: { 'eda-hukuk': { command: '/usr/bin/node', args: info.stdio.args } },
+    });
+    expect(claudeCodeStdio(info)).toBe(
+      `claude mcp add eda-hukuk -- /usr/bin/node '/home/a b/Eda'\\''s/src/main.ts' --mcp`,
+    );
+    expect(claudeCodeHttp(info)).toBe(
+      "claude mcp add --transport http eda-hukuk http://127.0.0.1:8790/mcp --header 'Authorization: Bearer abc_DEF-123'",
     );
   });
 });

@@ -5,6 +5,7 @@ import type { Store } from './store.ts';
 
 const API_KEY = 'anthropic_api_key';
 const PSEUDONYM_KEY = 'pseudonym_key';
+const MCP_TOKEN = 'mcp_token';
 /** Anthropic anahtar biçimi (kurumsal BYOK doğrulamasıyla aynı önek). */
 const KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,200}$/;
 
@@ -65,5 +66,19 @@ export class Settings {
       this.#store.setSetting(PSEUDONYM_KEY, v);
     }
     return new Uint8Array(Buffer.from(v, 'base64'));
+  }
+
+  /** Yerel MCP (HTTP) erişim anahtarı: ilk istendiğinde üretilir (32 bayt, base64url). */
+  mcpToken(): string {
+    let v = this.#store.getSetting(MCP_TOKEN);
+    if (v === null) v = this.rotateMcpToken();
+    return v;
+  }
+
+  /** Anahtarı yeniler: eski anahtarla yapılandırılmış istemciler artık bağlanamaz. */
+  rotateMcpToken(): string {
+    const v = randomBytes(32).toString('base64url');
+    this.#store.setSetting(MCP_TOKEN, v);
+    return v;
   }
 }

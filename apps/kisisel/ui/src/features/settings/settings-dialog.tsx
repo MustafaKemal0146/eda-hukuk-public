@@ -1,11 +1,111 @@
 'use client';
 // Ayarlar: API anahtarı (yalnız son dört hane görünür; değiştir veya kaldır), görünüm ve verilerin
 // durduğu klasör. Kurumsal ayarların (büro, üyelik, faturalama, MFA) kişisel uygulamada karşılığı yok.
-import { Alert, Button, Dialog, SegmentedControl } from '@eda/ui';
-import { useState } from 'react';
-import type { Api, Durum } from '../../lib/api.ts';
+import { Alert, Button, Dialog, IconButton, SegmentedControl } from '@eda/ui';
+import { useEffect, useState } from 'react';
+import type { Api, Durum, McpInfo } from '../../lib/api.ts';
+import { claudeCodeHttp, claudeCodeStdio, desktopConfig } from '../../lib/mcp-config.ts';
 import type { Theme } from '../../lib/prefs.ts';
 import { KeySetupForm } from '../setup/key-setup.tsx';
+
+function CopyBlock({
+  label,
+  value,
+  secret = false,
+}: {
+  label: string;
+  value: string;
+  secret?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [shown, setShown] = useState(!secret);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1">
+        <span className="flex-1 text-caption font-medium text-fg-muted">{label}</span>
+        {secret && (
+          <IconButton
+            size="sm"
+            icon={shown ? 'control.hide-password' : 'control.show-password'}
+            label={shown ? 'Gizle' : 'Göster'}
+            onClick={() => setShown((v) => !v)}
+          />
+        )}
+        <IconButton
+          size="sm"
+          icon={copied ? 'control.check' : 'action.copy'}
+          label={copied ? 'Kopyalandı' : `Kopyala: ${label}`}
+          onClick={() => {
+            void navigator.clipboard.writeText(value).then(
+              () => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1600);
+              },
+              () => setCopied(false),
+            );
+          }}
+        />
+      </div>
+      <pre className="max-h-40 overflow-auto rounded-sm border border-border bg-surface-sunken px-2 py-1.5 font-mono text-code whitespace-pre-wrap break-all text-fg">
+        {shown ? value : value.replace(/Bearer [A-Za-z0-9_-]+/, 'Bearer ••••••••')}
+      </pre>
+    </div>
+  );
+}
+
+function McpSection({ api, open }: { api: Api; open: boolean }) {
+  const [info, setInfo] = useState<McpInfo | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    api
+      .mcpInfo()
+      .then(setInfo)
+      .catch(() => setError(true));
+  }, [api, open]);
+  return (
+    <section aria-labelledby="ayar-mcp" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 id="ayar-mcp" className="text-body font-semibold text-fg">
+          Yapay zekâ araçlarından bağlan (MCP)
+        </h3>
+        <p className="text-body-sm text-fg-muted">
+          Claude Desktop, Claude Code ve MCP destekleyen diğer araçlar E.D.A Hukuk'a bağlanıp soru
+          sorabilir, karar ve mevzuat arayabilir, künye doğrulayabilir. Yanıtlar sizin API
+          anahtarınızla ve aynı kişisel veri maskelemesiyle üretilir.
+        </p>
+      </div>
+      {error && <Alert tone="danger">Bağlantı bilgisi alınamadı.</Alert>}
+      {info && (
+        <>
+          <CopyBlock
+            label="Claude Desktop (claude_desktop_config.json)"
+            value={desktopConfig(info)}
+          />
+          <CopyBlock label="Claude Code (komut satırı)" value={claudeCodeStdio(info)} />
+          <CopyBlock label="Uygulama açıkken HTTP ile" value={claudeCodeHttp(info)} secret />
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="flex-1 text-caption text-fg-subtle">
+              HTTP anahtarını yenilerseniz eski anahtarla kurulan bağlantılar çalışmaz.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                api
+                  .rotateMcp()
+                  .then(setInfo)
+                  .catch(() => setError(true));
+              }}
+            >
+              Anahtarı yenile
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 export function SettingsDialog({
   open,
@@ -41,7 +141,7 @@ export function SettingsDialog({
         onOpenChange(o);
       }}
       title="Ayarlar"
-      size="md"
+      size="lg"
       labels={{ close: 'Kapat' }}
     >
       <div className="flex flex-col gap-6">
@@ -92,6 +192,8 @@ export function SettingsDialog({
           {note && <Alert tone="success">{note}</Alert>}
           {removeError && <Alert tone="danger">{removeError}</Alert>}
         </section>
+
+        <McpSection api={api} open={open} />
 
         <section aria-labelledby="ayar-gorunum" className="flex flex-col gap-3">
           <h3 id="ayar-gorunum" className="text-body font-semibold text-fg">

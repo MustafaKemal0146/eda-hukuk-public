@@ -11,10 +11,11 @@ import type { SourceBackend } from '@eda/ai';
 import { createLogger } from '@eda/observability/logger';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { createKisiselApp } from '../src/app.ts';
+import { ACTOR, createKisiselApp } from '../src/app.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { createOcr } from '../src/extract/ocr.ts';
 import { FileStore } from '../src/files.ts';
+import { createEdaMcpHandler } from '../src/mcp/server.ts';
 import { Settings } from '../src/settings.ts';
 import { Store } from '../src/store.ts';
 
@@ -114,6 +115,17 @@ const app = createKisiselApp({
   dataDir,
   files,
   ocr,
+  // MCP: yalnız hukuk_sor (simülasyon); karar/mevzuat araçları deneme sunucusunda kapalı.
+  mcp: {
+    handler: createEdaMcpHandler(
+      { actor: async () => ACTOR, chat, uuid, now: () => new Date() },
+      { version: '0.0.0-deneme' },
+    ),
+    stdio: {
+      command: process.execPath,
+      args: [fileURLToPath(new URL('../src/main.ts', import.meta.url)), '--mcp'],
+    },
+  },
   uiDir: existsSync(uiDir) ? uiDir : null,
   uuid,
 });

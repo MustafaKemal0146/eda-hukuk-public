@@ -254,7 +254,6 @@ export function ChatScreen({
                         {m.parts.map((p, i) =>
                           p.type === 'file' ? (
                             <li
-                              // biome-ignore lint/suspicious/noArrayIndexKey: parçalar sabit sıralı
                               key={i}
                               className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-caption text-fg"
                             >
@@ -340,7 +339,6 @@ export function ChatScreen({
                     <ReasoningBlock summary={`Çalışma notları (${notes.length})`}>
                       <ul className="list-disc space-y-1 pl-5">
                         {notes.map((n, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: notlar yalnız sona eklenir
                           <li key={i}>{n}</li>
                         ))}
                       </ul>

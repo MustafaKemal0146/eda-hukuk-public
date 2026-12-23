@@ -14,6 +14,9 @@ import { createMcpBackend } from '@eda/assistant/chat/mcp-backend';
 import { ActiveTurns } from '@eda/assistant/chat/persistence';
 import type { ChatAttachments, McpClientProvider } from '@eda/assistant/chat/ports';
 import type { ChatDeps } from '@eda/assistant/chat/turn';
+import { KunyeChecker } from '@eda/assistant/kunye';
+import { buildResearchDeps, type ResearchDeps } from '@eda/assistant/research';
+import { createMcpLiveSource } from '@eda/assistant/research/sources';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import type { EdaLogger } from '@eda/observability/logger';
 import { createInProcessYargi, type InProcessYargiOptions } from '@eda/yargi-mcp/inprocess';
@@ -61,6 +64,17 @@ export function sourceBackend(mcp: McpClientProvider): SourceBackend {
     searchLegislation: async (...a) => createMcpBackend(await mcp()).searchLegislation(...a),
     getLegislationArticles: async (...a) =>
       createMcpBackend(await mcp()).getLegislationArticles(...a),
+  };
+}
+
+/** Karar Arşivi, Mevzuat ve Künye Kontrolü (MCP araçları bunları kullanır); kaynak aynı yargi-mcp. */
+export function createResearch(
+  mcp: McpClientProvider,
+  uuid: () => string,
+): { research: ResearchDeps; kunye: KunyeChecker } {
+  return {
+    research: buildResearchDeps(createMcpLiveSource(mcp), { uuid }),
+    kunye: new KunyeChecker(mcp),
   };
 }
 

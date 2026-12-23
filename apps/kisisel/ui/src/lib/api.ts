@@ -33,6 +33,13 @@ export type StoredFile = {
   ocr: boolean;
 };
 
+/** MCP bağlantı bilgisi: HTTP ucu, yerel anahtar ve stdio başlatma komutu. */
+export type McpInfo = {
+  url: string;
+  anahtar: string;
+  stdio: { command: string; args: string[] };
+};
+
 export type SaveKeyResult =
   | { ok: true; dogrulandi: boolean }
   | { ok: false; neden: 'bicim' | 'gecersiz' };
@@ -112,6 +119,10 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       const res = await send(`/api/sohbetler/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
+
+    mcpInfo: async () => json<McpInfo>(await send('/api/mcp')),
+
+    rotateMcp: async () => json<McpInfo>(await send('/api/mcp/yenile', { method: 'POST' })),
 
     uploadFile: async (file: File, signal?: AbortSignal): Promise<StoredFile> => {
       const form = new FormData();

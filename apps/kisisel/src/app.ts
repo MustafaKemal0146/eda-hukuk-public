@@ -23,6 +23,8 @@ import {
   type OcrPort,
 } from './extract/index.ts';
 import { type FileStore, safeName } from './files.ts';
+import { bearerMatches, MCP_PATH } from './mcp/route.ts';
+import { MCP_MAX_BODY_BYTES } from './mcp/server.ts';
 import { type KeyVerifier, Settings } from './settings.ts';
 
 export const ACTOR = { orgId: 'kisisel', userId: 'kisisel' } as const;
@@ -42,6 +44,11 @@ export interface KisiselAppDeps {
   readonly uiDir?: string | null;
   readonly files: FileStore;
   readonly ocr: OcrPort;
+  /** Yerel MCP sunucusu (HTTP işleyici) ve stdio ile başlatma komutu (ayarlarda gösterilir). */
+  readonly mcp?: {
+    readonly handler: (req: Request) => Promise<Response>;
+    readonly stdio: { readonly command: string; readonly args: readonly string[] };
+  };
   readonly uuid: () => string;
 }
 
@@ -177,6 +184,37 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     deps.settings.clearApiKey();
     return c.json({ ok: true, anahtar: deps.settings.keyStatus() });
   });
+
+  // ---- MCP (Claude Desktop, Claude Code vb. istemciler)
+  const mcp = deps.mcp;
+  if (mcp !== undefined) {
+    app.all(MCP_PATH, async (c) => {
+      if (!bearerMatches(c.req.header('authorization'), deps.settings.mcpToken())) {
+        deps.logger.warn({ event: 'mcp.token_rejected' });
+        return c.body(null, 401, { 'WWW-Authenticate': 'Bearer realm="eda-mcp"' });
+      }
+      const declared = Number(c.req.header('content-length') ?? '0');
+      if (Number.isFinite(declared) && declared > MCP_MAX_BODY_BYTES) return c.body(null, 413);
+      const res = await mcp.handler(c.req.raw);
+      const headers = new Headers(res.headers);
+      headers.set('Cache-Control', 'no-store');
+      return new Response(res.body, { status: res.status, headers });
+    });
+
+    const mcpInfo = (token: string) => ({
+      url: `http://127.0.0.1:${deps.port}${MCP_PATH}`,
+      anahtar: token,
+      stdio: mcp.stdio,
+    });
+    app.get('/api/mcp', (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(mcpInfo(deps.settings.mcpToken()));
+    });
+    app.post('/api/mcp/yenile', (c) => {
+      deps.logger.info({ event: 'mcp.token_rotated' });
+      return c.json(mcpInfo(deps.settings.rotateMcpToken()));
+    });
+  }
 
   // ---- ekler (yükleme anında metin çıkarılır; özgün dosya saklanmaz)
   const EXTRACT_STATUS: Record<ExtractReason, { code: string; status: 413 | 415 | 422 | 503 }> = {

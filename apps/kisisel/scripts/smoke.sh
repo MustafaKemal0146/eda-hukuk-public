@@ -48,6 +48,19 @@ grep -q '"ocr":true' <<<"${ocr}" || fail "resim okunamadı: ${ocr}"
 code="$(curl -s -o /dev/null -w '%{http_code}' -F "dosya=@scripts/smoke.sh" -H "Origin: ${BASE}" "${BASE}/api/ekler")"
 [ "${code}" = "415" ] || fail "desteklenmeyen tür reddedilmedi (${code})"
 
+# MCP (HTTP): anahtarsız 401, ayarlardaki anahtarla initialize.
+INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"duman","version":"1"}}}'
+MCP_H=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream')
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${MCP_H[@]}" -d "${INIT}" "${BASE}/mcp")"
+[ "${code}" = "401" ] || fail "MCP anahtarsız kabul edildi (${code})"
+token="$(curl -fsS "${BASE}/api/mcp" | sed -E 's/.*"anahtar":"([^"]+)".*/\1/')"
+curl -fsS -X POST "${MCP_H[@]}" -H "authorization: Bearer ${token}" -d "${INIT}" "${BASE}/mcp" \
+  | grep -q '"name":"eda-hukuk"' || fail "MCP HTTP initialize başarısız"
+
+# MCP (stdio): ayrı süreç, aynı veri klasörü; stdout'ta yalnız JSON-RPC.
+stdio_out="$(printf '%s\n' "${INIT}" | EDA_DATA_DIR="${DATA_DIR}/veri" timeout 20 node src/main.ts --mcp 2>/dev/null)"
+grep -q '"name":"eda-hukuk"' <<<"${stdio_out}" || fail "MCP stdio initialize başarısız: ${stdio_out}"
+
 perm="$(stat -c '%a' "${DATA_DIR}/veri")"
 [ "${perm}" = "700" ] || fail "veri klasörü izni ${perm}"
 
