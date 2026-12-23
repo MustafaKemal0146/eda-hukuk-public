@@ -75,14 +75,24 @@ export function documentGate(toolName: string, ctx: ToolContext): string | null 
   return null;
 }
 
+/** Kişisel kurulumun araçları: yalnız karar ve mevzuat (süre, dava evrakı, belge hattı yok). */
+export const RESEARCH_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'search_decisions',
+  'get_decision',
+  'search_legislation',
+  'get_legislation_article',
+]);
+
 export function buildToolSet(
   ctx: ToolContext,
-  opts: { strict: boolean } = { strict: true },
+  opts: { strict: boolean; only?: ReadonlySet<string> } = { strict: true },
 ): ToolSet {
   const run = semaphore(CONFIG_DEFAULTS['chat.maxParallelTools']);
   const contracts = new Map<string, (typeof LLM_TOOLS)[number]>(LLM_TOOLS.map((t) => [t.name, t]));
   const set: ToolSet = {};
   for (const def of generated) {
+    // Kurulumda bulunmayan araç modele hiç gösterilmez (çağırıp "etkin değil" almasın).
+    if (opts.only !== undefined && !opts.only.has(def.name)) continue;
     const contract = contracts.get(def.name);
     if (!contract) throw new Error(`araç sözleşmesi yok: ${def.name}`);
     set[def.name] = tool({

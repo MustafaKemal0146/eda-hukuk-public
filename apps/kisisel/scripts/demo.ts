@@ -17,7 +17,7 @@ import { Settings } from '../src/settings.ts';
 import { Store } from '../src/store.ts';
 
 const port = Number(process.argv[2] ?? 8799);
-const SCENARIO = '/senaryo chat_tool_search ';
+const SCENARIO = '/senaryo chat_tool_search_personal ';
 
 const backend: SourceBackend = {
   searchDecisions: async () => ({

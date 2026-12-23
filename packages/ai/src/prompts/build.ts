@@ -59,9 +59,21 @@ const DOCUMENT_INTENT_LINES: Record<DocumentIntent, string> = {
     'Belge isteği: belirtilmedi. Kullanıcı açıkça istemedikçe create_document çağırma; belge mi görüş mü istendiği belirsizse tek soru sor.',
 };
 
-export function chatInstructions(): string {
-  return PROMPTS['chat.core'].text;
+/** Sohbet kurulumu: kurumsal (tüm araçlar) veya kişisel (yalnız karar ve mevzuat araçları). */
+export type ChatProfile = 'enterprise' | 'personal';
+
+export function chatInstructions(profile: ChatProfile = 'enterprise'): string {
+  return PROMPTS[profile === 'personal' ? 'chat.core.personal' : 'chat.core'].text;
 }
+
+/** Belge araçları olmayan kurulumda belge niyeti satırları (belge çitli blokla verilir). */
+const DOCUMENT_INTENT_LINES_NO_TOOLS: Record<DocumentIntent, string> = {
+  draft:
+    'Belge isteği: AÇIK. Kullanıcı belge hazırlanmasını istedi; belgenin tamamını ```belge çitli tek blokta ver.',
+  forbid: 'Belge isteği: YOK. Kullanıcı belge veya taslak istemedi; soruyu sohbette yanıtla.',
+  neutral:
+    'Belge isteği: belirtilmedi. Kullanıcı açıkça istemedikçe belge yazma; belge mi görüş mü istendiği belirsizse tek soru sor.',
+};
 
 export function turnFrame(input: {
   modeLabel: string;
@@ -70,14 +82,18 @@ export function turnFrame(input: {
   userText: string;
   /** Sunucunun belge niyeti kararı (draft | forbid | neutral); satır olarak TUR BAĞLAMI'na girer. */
   documentIntent?: DocumentIntent;
+  /** Belge araçları (create_document vb.) bu kurulumda var mı; yoksa niyet satırı araç anmaz. */
+  documentTools?: boolean;
   now?: Date;
 }): string {
+  const intentLines =
+    input.documentTools === false ? DOCUMENT_INTENT_LINES_NO_TOOLS : DOCUMENT_INTENT_LINES;
   return render(PROMPTS['chat.turn_frame'].text, {
     today: istanbulToday(input.now),
     mode_label: input.modeLabel,
     scope_label: input.scopeLabel,
     source_index: sourceIndex(input.sources),
-    draft_mode_block: input.documentIntent ? DOCUMENT_INTENT_LINES[input.documentIntent] : null,
+    draft_mode_block: input.documentIntent ? intentLines[input.documentIntent] : null,
     // Karar numarası / madde atfı yönlendirmesi: chat.core önekine dokunmaz, tur bağlamına girer.
     notices_block: referenceHints(input.userText),
     user_text: input.userText,

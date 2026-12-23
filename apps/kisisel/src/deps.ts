@@ -91,6 +91,8 @@ export function createChatDeps(s: ChatSetup): ChatDeps {
     pseudonymKey,
     logger: s.logger,
     allowScenarioPrefix: mock,
+    // Kişisel kurulum: yalnız karar ve mevzuat araçları; istem süre/belge aracı anmaz.
+    profile: 'personal',
     // Anahtar her turda ayardan okunur: değiştirildiğinde yeniden başlatma gerekmez.
     resolveApiKey: async () => {
       const apiKey = s.settings.apiKey();

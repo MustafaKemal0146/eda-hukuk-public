@@ -29,6 +29,7 @@ export {
   buildFollowupBlock,
 } from './prompts/attachments.ts';
 export {
+  type ChatProfile,
   chatInstructions,
   istanbulToday,
   render,
@@ -55,7 +56,12 @@ export {
   type ToolContext,
   type ToolEvent,
 } from './tools/context.ts';
-export { buildToolSet, newTurnBudget, type ToolOutput } from './tools/execute.ts';
+export {
+  buildToolSet,
+  newTurnBudget,
+  RESEARCH_TOOL_NAMES,
+  type ToolOutput,
+} from './tools/execute.ts';
 // Karar Arşivi ekranı da künyeyi aynı biçimleyiciden alır.
 export { decisionLongKunye, decisionShortKunye } from './tools/kunye.ts';
 export {

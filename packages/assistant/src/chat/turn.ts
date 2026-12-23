@@ -5,6 +5,7 @@ import {
   buildAttachmentBlock,
   buildFollowupBlock,
   buildToolSet,
+  type ChatProfile,
   chatInstructions,
   checkCitationQuotes,
   createKvkkMasker,
@@ -16,6 +17,7 @@ import {
   newTurnBudget,
   pickScenario,
   type QuoteTextMemory,
+  RESEARCH_TOOL_NAMES,
   type SourceBackend,
   type SourceRecord,
   type ToolContext,
@@ -77,6 +79,11 @@ export type ChatDeps = {
    * yoksa ekli tur reddedilir (ek sessizce düşürülmez).
    */
   attachments?: ChatAttachments;
+  /**
+   * Kurulum: `enterprise` (varsayılan) veya `personal`. Kişiselde model yalnız karar ve mevzuat
+   * araçlarını görür; sistem istemi ve belge niyeti satırları buna göre (araç anmadan) kurulur.
+   */
+  profile?: ChatProfile;
   uuid: () => string;
 };
 
@@ -461,8 +468,10 @@ export async function runTurn(
       .join('\n');
 
     const documentIntent = detectDocumentIntent(userText).intent;
+    const personal = deps.profile === 'personal';
     const frame = turnFrame({
       documentIntent,
+      ...(personal ? { documentTools: false } : {}),
       modeLabel: turnMode === 'petition' ? 'Dilekçe' : 'Müvekkil işi',
       scopeLabel: scopePromptLabel(scopeFromRequest(req.scope)),
       sources: conv.refs.all(),
@@ -606,9 +615,12 @@ export async function runTurn(
             },
             orgId: null,
             masker,
-            instructions: chatInstructions(),
+            instructions: chatInstructions(deps.profile),
             messages: [...conv.llm, userModelMessage],
-            tools: buildToolSet(ctx, { strict: plan.candidate.model.capabilities.strictTools }),
+            tools: buildToolSet(ctx, {
+              strict: plan.candidate.model.capabilities.strictTools,
+              ...(personal ? { only: RESEARCH_TOOL_NAMES } : {}),
+            }),
             mockScenario: scenario,
             abortSignal: controller.signal,
             anthropicApiKey: turnApiKey,

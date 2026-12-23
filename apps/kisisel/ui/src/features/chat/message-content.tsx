@@ -28,7 +28,7 @@ function CiteChips(props: Record<string, unknown>) {
   const refs = refsFromProps(props);
   if (!ctx) return <>{`[${refs.join(', ')}]`}</>;
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1 align-middle">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 align-middle max-sm:[&_[data-slot=chip-meta]]:hidden">
       {refs.map((ref) => {
         const source = ctx.sources.get(ref);
         if (!source) {

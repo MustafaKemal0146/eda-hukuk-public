@@ -394,6 +394,10 @@ describe('arayüz sunumu', () => {
     expect(inlineScriptHashes('<script src="a.js"></script><script></script>')).toEqual([]);
   });
 
+  it('sohbet motoru kişisel profille kurulur (yalnız karar ve mevzuat araçları)', () => {
+    expect(setup().chat.profile).toBe('personal');
+  });
+
   it('arayüz istemcisi sunucu sözleşmesiyle uyumlu (aynı kökenli tarayıcı isteği gibi)', async () => {
     const { req } = setup();
     const api = createApi(async (input, init) => {
