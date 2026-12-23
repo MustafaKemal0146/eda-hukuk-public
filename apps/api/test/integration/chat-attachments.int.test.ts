@@ -7,6 +7,8 @@
 //  KK-P21-dosya-7 durum kapıları (fail-closed)  KK-P21-dosya-8 kaynak kaydı (case_file, user)
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AiCatalog, createGateway, type Gateway, loadBundledFixture } from '@eda/ai';
+import { ActiveTurns } from '@eda/assistant/chat/persistence';
+import { type ChatDeps, runTurn } from '@eda/assistant/chat/turn';
 import { AppError } from '@eda/contracts/errors';
 import { generateFileKey, wrapDek } from '@eda/crypto';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
@@ -15,8 +17,6 @@ import { createTestingDb, type TestingDb } from '@eda/db/testing';
 import { createLogger } from '@eda/observability/logger';
 import type { ModelMessage } from 'ai';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { ActiveTurns } from '../../src/chat/persistence.ts';
-import { type ChatDeps, runTurn } from '../../src/chat/turn.ts';
 import { uuidv7 } from '../../src/middleware/request-id.ts';
 import { createChatAttachments } from '../../src/services/chat/attachments.ts';
 import { PgChatPersistence } from '../../src/services/chat/pg-persistence.ts';

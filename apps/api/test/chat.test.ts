@@ -2,11 +2,11 @@
 // Sohbet dikey dilimi (022 §2, §5): mock sağlayıcıyla uçtan uca tur. SSE akışı yalnız kanonik
 // parçaları taşır (araç parçası yok), data-pipeline geçicidir, [K#] etiketleri kaynaklarla eşleşir.
 import { AiCatalog, createGateway, loadBundledFixture, type SourceBackend } from '@eda/ai';
+import { ActiveTurns, MemoryChatPersistence } from '@eda/assistant/chat/persistence';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import { createLogger } from '@eda/observability/logger';
 import { describe, expect, it } from 'vitest';
 import { createAppSurface } from '../src/app.ts';
-import { ActiveTurns, MemoryChatPersistence } from '../src/chat/persistence.ts';
 import { createReadiness } from '../src/health/ready.ts';
 import { uuidv7 } from '../src/middleware/request-id.ts';
 

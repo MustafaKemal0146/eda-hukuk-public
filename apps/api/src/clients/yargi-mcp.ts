@@ -3,10 +3,11 @@
 // çağrı yeniden dener.
 import { SourceError } from '@eda/ai';
 import { createYargiMcpClient, type YargiMcpClient } from '@eda/ai/mcp';
+import type { McpClientProvider } from '@eda/assistant/chat/ports';
 import type { EdaLogger } from '@eda/observability/logger';
 import type { ApiConfig } from '../config/load.ts';
 
-export type McpClientProvider = () => Promise<YargiMcpClient>;
+export type { McpClientProvider };
 
 export function lazyMcp(config: ApiConfig, logger: EdaLogger): McpClientProvider {
   let pending: Promise<YargiMcpClient> | null = null;

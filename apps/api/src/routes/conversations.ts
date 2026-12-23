@@ -1,13 +1,14 @@
 // Sohbet uçları (002 §15; 022 §2). Kimlik zinciri kuruluysa uçlar oturum + büro + MFA kapısından
 // geçer ve sohbetler kullanıcıya ait satırlardır (RLS). Zincir yoksa (kimliksiz geliştirme/test
 // dilimi) bellek içi depoyla ve zincir muafiyetiyle çalışır.
+
+import type { ChatActor } from '@eda/assistant/chat/persistence';
+import type { ChatDeps } from '@eda/assistant/chat/turn';
+import { runTurn, stopTurn } from '@eda/assistant/chat/turn';
 import { AppError, fieldIssueOf } from '@eda/contracts/errors';
 import { ChatStopRequest, ChatTurnRequest } from '@eda/contracts/stream';
 import type { Context, Hono } from 'hono';
 import type { z } from 'zod';
-import type { ChatActor } from '../chat/persistence.ts';
-import type { ChatDeps } from '../chat/turn.ts';
-import { runTurn, stopTurn } from '../chat/turn.ts';
 import type { SurfaceEnv } from '../context/types.ts';
 import type { RouteMeta } from '../routing/define-route.ts';
 import type { RouteRegistry } from '../routing/route-registry.ts';

@@ -3,43 +3,19 @@
 // (başka kullanıcı/büro), silinmek üzere, dava evrakı veya başka sohbete bağlı ek `FILE_NOT_FOUND`
 // (varlık sızdırılmaz). Karantina, metinsiz/başarısız ve işlenmekte olan evrak bağlama girmez; hata
 // kodu kullanıcıya düzeltici metinle döner. Evrak adı ve metni günlüğe yazılmaz.
+
+import type { ChatActor } from '@eda/assistant/chat/persistence';
+import type { ChatAttachments, ResolvedAttachment } from '@eda/assistant/chat/ports';
 import { AppError } from '@eda/contracts/errors';
 import type { TenantTx } from '@eda/db';
-import type { ChatActor } from '../../chat/persistence.ts';
 import {
   type AttachmentRow,
   bindAttachments,
   loadAttachments,
 } from '../../repositories/chat/attachments.ts';
 
-export interface ResolvedAttachment {
-  readonly fileId: string;
-  readonly name: string;
-  readonly fileType: string;
-  readonly mimeType: string;
-  readonly text: string;
-  readonly pageCount: number | null;
-  readonly pageOffsets: readonly number[];
-  /** Yükleme günü (Europe/Istanbul değil, UTC tarih; kaynak `retrievedAt`). */
-  readonly uploadedOn: string;
-}
-
-export interface ChatAttachments {
-  resolve(
-    actor: ChatActor,
-    conversationId: string,
-    ids: readonly string[],
-  ): Promise<ResolvedAttachment[]>;
-  /**
-   * Bu sohbete daha önce bağlanmış ekler (takip sorusu bağlamı): hata FIRLATMAZ, yalnız hâlâ
-   * kullanılabilir olanları döner (silinen/erişilemeyen ek sessizce düşer; sohbet kilitlenmez).
-   */
-  resolveBound(
-    actor: ChatActor,
-    conversationId: string,
-    ids: readonly string[],
-  ): Promise<ResolvedAttachment[]>;
-}
+// Sözleşme (port) sohbet motoruyla birlikte `@eda/assistant`tadır; gerçekleme (PostgreSQL + RLS) buradadır.
+export type { ChatAttachments, ResolvedAttachment } from '@eda/assistant/chat/ports';
 
 export interface ChatAttachmentsDb {
   withTenant<T>(

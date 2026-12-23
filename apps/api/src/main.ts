@@ -2,6 +2,8 @@
 // üreticisi) → appAuth + kimlik zinciri (P04a) → iki sunucu → sinyaller. PG havuzları ilk kullanımda
 // kurulur (@eda/db); rol güvenceleri P03 dışı iştir (AS).
 import type { Server } from 'node:http';
+import { KunyeChecker } from '@eda/assistant/kunye';
+import { createMcpLiveSource } from '@eda/assistant/research/sources';
 import { EnvValidationError } from '@eda/contracts/config/env';
 import { parseKekFile } from '@eda/crypto';
 import { closeDefaultPool, withNoTenant, withTenant, withUserScope } from '@eda/db';
@@ -39,9 +41,7 @@ import { uuidv7 } from './middleware/request-id.ts';
 import { anthropicVerifier } from './services/ai-keys/crypto.ts';
 import { createPlatformKeyGate } from './services/ai-keys/platform-gate.ts';
 import { createPlatformSettings } from './services/ai-keys/platform-settings.ts';
-import { KunyeChecker } from './services/kunye-check/kunye-check.ts';
 import { createResearchDeps } from './services/research.ts';
-import { createMcpLiveSource } from './services/sources/live-source.ts';
 import { createShutdown } from './shutdown.ts';
 
 function fail(message: string): never {

@@ -317,6 +317,9 @@ importers:
       '@eda/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@eda/assistant':
+        specifier: workspace:*
+        version: link:../../packages/assistant
       '@eda/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -610,6 +613,43 @@ importers:
       '@eda/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@eda/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.1
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@24.19.1)(@vitest/browser-playwright@5.0.3)(@vitest/ui@5.0.3)(happy-dom@20.14.6)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/assistant:
+    dependencies:
+      '@eda/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@eda/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@eda/crypto':
+        specifier: workspace:*
+        version: link:../crypto
+      '@eda/kvkk':
+        specifier: workspace:*
+        version: link:../kvkk
+      '@eda/legal':
+        specifier: workspace:*
+        version: link:../legal
+      '@eda/observability':
+        specifier: workspace:*
+        version: link:../observability
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.137(zod@4.6.5)
     devDependencies:
       '@eda/config':
         specifier: workspace:*

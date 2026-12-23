@@ -17,7 +17,7 @@ import type { RouteRegistry } from '../routing/route-registry.ts';
 /** Geliştirme dilimi: kimlik zinciri ve census muafiyeti; yalnız development/test. */
 const DEV_SLICE = { devSlice: true } as const;
 
-import type { LegislationService } from '../services/legislation/legislation.ts';
+import type { LegislationService } from '@eda/assistant/research/legislation';
 import { parseJsonBody, parseQuery } from './validate.ts';
 
 const BASE_META: RouteMeta = {

@@ -15,6 +15,7 @@
     "@aws-sdk/client-s3": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@eda/ai": "workspace:*",
+    "@eda/assistant": "workspace:*",
     "@eda/contracts": "workspace:*",
     "@eda/crypto": "workspace:*",
     "@eda/db": "workspace:*",

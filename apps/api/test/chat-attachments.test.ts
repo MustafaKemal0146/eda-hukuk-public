@@ -4,13 +4,13 @@
 // gitmez (yalnız UI `title`); ek `[K#]` kaynağı `case_file` + köken `user`; kullanıcı mesajında `file`
 // parçası (bayt yok); yeniden üretimde ek bağlamı yeniden kurulur; çözücü hatası sağlayıcıyı çağırmaz.
 import { AiCatalog, createGateway, type Gateway, loadBundledFixture } from '@eda/ai';
+import { ActiveTurns, MemoryChatPersistence } from '@eda/assistant/chat/persistence';
 import { AppError } from '@eda/contracts/errors';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import { createLogger } from '@eda/observability/logger';
 import type { ModelMessage } from 'ai';
 import { describe, expect, it } from 'vitest';
 import { createAppSurface } from '../src/app.ts';
-import { ActiveTurns, MemoryChatPersistence } from '../src/chat/persistence.ts';
 import { createReadiness } from '../src/health/ready.ts';
 import { uuidv7 } from '../src/middleware/request-id.ts';
 import type { ChatAttachments, ResolvedAttachment } from '../src/services/chat/attachments.ts';

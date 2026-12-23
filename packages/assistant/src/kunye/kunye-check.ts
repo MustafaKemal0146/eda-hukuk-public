@@ -26,7 +26,7 @@ import {
   parseCaseNo,
 } from '@eda/legal/kunye';
 import { tr_upper } from '@eda/legal/text';
-import type { McpClientProvider } from '../../clients/yargi-mcp.ts';
+import type { McpClientProvider } from '../chat/ports.ts';
 
 const MAX_ITEMS = CONFIG_DEFAULTS['citations.checkMaxItems'];
 const MAX_LIVE = CONFIG_DEFAULTS['citations.checkMaxLiveLookups'];

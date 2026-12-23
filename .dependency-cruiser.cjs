@@ -80,9 +80,10 @@ module.exports = {
     },
     {
       name: 'ai-only-backend',
-      comment: '@eda/ai yalnız api ve worker tarafından kullanılır (002 §8).',
+      comment:
+        '@eda/ai yalnız sunucu tarafı (api, worker, kişisel uygulama ve ortak sohbet çekirdeği @eda/assistant) tarafından kullanılır (002 §8).',
       severity: 'error',
-      from: { pathNot: '^(apps/api|apps/worker|packages/ai)/' },
+      from: { pathNot: '^(apps/api|apps/worker|apps/kisisel|packages/ai|packages/assistant)/' },
       to: { path: '^packages/ai/' },
     },
     {

@@ -2,12 +2,12 @@
 // eşleşen, imkânsız, kapsam dışı ve madde atıfları; canlı bütçe; görünüm yalnız ilgili paragrafları taşır.
 // Künyeler biçim örneğidir, gerçek karar değildir.
 import type { McpResult, YargiMcpClient } from '@eda/ai/mcp';
+import { KunyeChecker } from '@eda/assistant/kunye';
 import { createLogger } from '@eda/observability/logger';
 import { describe, expect, it } from 'vitest';
 import { createAppSurface } from '../src/app.ts';
 import { createReadiness } from '../src/health/ready.ts';
 import { uuidv7 } from '../src/middleware/request-id.ts';
-import { KunyeChecker } from '../src/services/kunye-check/kunye-check.ts';
 
 const decision = (over: Record<string, unknown>) => ({
   source: 'bedesten',

@@ -5,9 +5,9 @@
 //  KK-P12-7 `[K#]` etiketi DB'de kalıcıdır: eski etiket korunur, yeni kaynak sıradakini alır
 import { randomUUID } from 'node:crypto';
 import type { SourceRecord } from '@eda/ai';
+import { restoreRefs } from '@eda/assistant/chat/turn';
 import { createTestingDb, type TestingDb } from '@eda/db/testing';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { restoreRefs } from '../../src/chat/turn.ts';
 import { PgChatPersistence } from '../../src/services/chat/pg-persistence.ts';
 
 let db: TestingDb;

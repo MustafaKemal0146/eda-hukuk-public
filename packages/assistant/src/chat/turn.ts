@@ -35,8 +35,6 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from 'ai';
-import type { PlatformKeyGate } from '../services/ai-keys/platform-gate.ts';
-import type { ChatAttachments, ResolvedAttachment } from '../services/chat/attachments.ts';
 import { verifyCitations } from './citations.ts';
 import { withHeartbeat } from './heartbeat.ts';
 import type {
@@ -47,6 +45,7 @@ import type {
   RegeneratedTurnRecord,
   TurnRecord,
 } from './persistence.ts';
+import type { ChatAttachments, PlatformKeyGate, ResolvedAttachment } from './ports.ts';
 
 export type ChatDeps = {
   gateway: Gateway;

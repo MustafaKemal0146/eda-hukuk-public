@@ -3,13 +3,13 @@
 // geçer, akış meta verisinde `keySource` taşır ve kullanım tur sonunda yazılır; kapı reddederse tur başlamaz
 // (açık, Türkçe, düzeltici hata); kapı yoksa fail-closed; büro/kullanıcı anahtarı turu platform sayılmaz.
 import { AiCatalog, createGateway, loadBundledFixture, type SourceBackend } from '@eda/ai';
+import { ActiveTurns, MemoryChatPersistence } from '@eda/assistant/chat/persistence';
+import type { ChatDeps } from '@eda/assistant/chat/turn';
 import { AppError } from '@eda/contracts/errors';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import { createLogger } from '@eda/observability/logger';
 import { describe, expect, it } from 'vitest';
 import { createAppSurface } from '../src/app.ts';
-import { ActiveTurns, MemoryChatPersistence } from '../src/chat/persistence.ts';
-import type { ChatDeps } from '../src/chat/turn.ts';
 import { createReadiness } from '../src/health/ready.ts';
 import { uuidv7 } from '../src/middleware/request-id.ts';
 import type { PlatformKeyGate, PlatformTurnUsage } from '../src/services/ai-keys/platform-gate.ts';

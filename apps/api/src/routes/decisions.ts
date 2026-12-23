@@ -12,7 +12,7 @@ import type { RouteRegistry } from '../routing/route-registry.ts';
 const DEV_SLICE = { devSlice: true } as const;
 export type RouteMode = { authed: boolean };
 
-import type { DecisionReader, DecisionService } from '../services/decisions/decisions.ts';
+import type { DecisionReader, DecisionService } from '@eda/assistant/research/decisions';
 import { parseJsonBody, parseQuery } from './validate.ts';
 
 const BASE_META: RouteMeta = {

@@ -1,6 +1,12 @@
 // Karar Arşivi ve Mevzuat uçları (P15.9, P16.6–P16.9;): sözleşme (Zod), hata eşleme
 // (021 §6.4), arama kaydı ömrü, PII kapısı, canlı aramanın yalnız açık istekle çalışması ve sorgu gizliliği.
 // Veri sentetiktir ("Örnek"); MCP yerine sahte kaynak kullanılır.
+
+import { docketOf, liveQueryOf } from '@eda/assistant/research/decisions';
+import { retryAfterSec } from '@eda/assistant/research/errors';
+import { plainText, toLegislationHit } from '@eda/assistant/research/legislation';
+import { LiveQuota, SearchStore } from '@eda/assistant/research/search-store';
+import { type LiveSource, LiveSourceError } from '@eda/assistant/research/sources';
 import {
   ArticleDto,
   DecisionDto,
@@ -25,12 +31,7 @@ import { describe, expect, it } from 'vitest';
 import { createAppSurface } from '../src/app.ts';
 import { createReadiness } from '../src/health/ready.ts';
 import { uuidv7 } from '../src/middleware/request-id.ts';
-import { docketOf, liveQueryOf } from '../src/services/decisions/decisions.ts';
-import { LiveQuota, SearchStore } from '../src/services/decisions/search-store.ts';
-import { plainText, toLegislationHit } from '../src/services/legislation/legislation.ts';
 import { buildResearchDeps } from '../src/services/research.ts';
-import { retryAfterSec } from '../src/services/sources/errors.ts';
-import { type LiveSource, LiveSourceError } from '../src/services/sources/live-source.ts';
 
 const TODAY = '2026-10-10';
 

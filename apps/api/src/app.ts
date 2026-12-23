@@ -6,13 +6,13 @@
 // ve `idempotency` (authorize sonrası) kuruludur (040 §5.1 adım 13, 15, 16). Geliştirme dilimi
 // rotaları kimlik zincirinden muaftır.
 
+import type { ChatPersistence } from '@eda/assistant/chat/persistence';
+import type { ChatDeps } from '@eda/assistant/chat/turn';
 import { AppError, fieldIssueOf } from '@eda/contracts/errors';
 import { OpenAPIHono, type z } from '@hono/zod-openapi';
 import type { AuditWriter } from './auth/audit.ts';
 import { mountAuthHandler } from './auth/handler.ts';
 import type { Identity } from './auth/index.ts';
-import type { ChatPersistence } from './chat/persistence.ts';
-import type { ChatDeps } from './chat/turn.ts';
 import type { SurfaceDeps, SurfaceEnv } from './context/types.ts';
 import { errorHandler, notFoundHandler } from './errors/error-handler.ts';
 import type { ReadyBody } from './health/ready.ts';

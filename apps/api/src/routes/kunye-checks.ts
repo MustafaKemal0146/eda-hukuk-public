@@ -17,7 +17,7 @@ import { tenantActor } from './helpers.ts';
 /** Geliştirme dilimi: kimlik zinciri ve census muafiyeti; yalnız development/test. */
 const DEV_SLICE = { devSlice: true } as const;
 
-import type { KunyeChecker } from '../services/kunye-check/kunye-check.ts';
+import type { KunyeChecker } from '@eda/assistant/kunye';
 
 const BASE_META: RouteMeta = {
   permission: 'research:use',

@@ -17,38 +17,27 @@
 // Sınır: token sınırları tur BİTİNCE yazılan gerçek kullanımla uygulanır (tur içi token kesmesi yoktur;
 // tur başına çıktı `chat.maxOutputTokensPerTurn` ile sınırlıdır); aşım bir sonraki turu reddeder, eşzamanlı
 // akış sınırı aşımı en çok (sınır - 1) tur kadar belirler.
+import type {
+  PlatformKeyGate,
+  PlatformTurnActor,
+  PlatformTurnHandle,
+  PlatformTurnStart,
+  PlatformTurnUsage,
+} from '@eda/assistant/chat/ports';
 import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
 import { AppError } from '@eda/contracts/errors';
 import * as repo from '../../repositories/ai-keys/platform-usage.ts';
 import { NO_PLATFORM_LIMITS, type PlatformSettingsProvider } from './platform-settings.ts';
 import type { AiKeysDb } from './types.ts';
 
-export interface PlatformTurnActor {
-  readonly orgId: string;
-  readonly userId: string;
-}
-
-export interface PlatformTurnUsage {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly status: 'success' | 'error' | 'timeout' | 'stopped';
-}
-
-export interface PlatformTurnStart {
-  readonly modelAlias: 'edai-flash' | 'edai-pro';
-  readonly conversationId: string | null;
-  readonly requestId: string | null;
-}
-
-export interface PlatformTurnHandle {
-  /** Rezervasyonu kapatır (gerçek kullanım veya iade); ikinci çağrı etkisizdir. */
-  finish(usage: PlatformTurnUsage): Promise<void>;
-}
-
-export interface PlatformKeyGate {
-  /** Sınırları atomik denetler ve rezervasyonu yazar (aşımda atar). */
-  begin(actor: PlatformTurnActor, start: PlatformTurnStart): Promise<PlatformTurnHandle>;
-}
+// Kapının sözleşmesi (port) sohbet motoruyla birlikte `@eda/assistant`tadır; gerçekleme buradadır.
+export type {
+  PlatformKeyGate,
+  PlatformTurnActor,
+  PlatformTurnHandle,
+  PlatformTurnStart,
+  PlatformTurnUsage,
+} from '@eda/assistant/chat/ports';
 
 export interface PlatformKeyGateDeps {
   readonly db: Pick<AiKeysDb, 'withTenant'>;

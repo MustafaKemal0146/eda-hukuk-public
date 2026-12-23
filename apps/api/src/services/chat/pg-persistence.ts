@@ -1,9 +1,6 @@
 // PostgreSQL sohbet kalıcılığı (P09): tüm erişim `withTenant` işlemidir; kullanıcıya ait olmayan sohbet
 // "bulunamadı" döner (varlık sızdırılmaz). Mesaj içeriği günlüğe/span'a yazılmaz.
 import type { SourceRecord } from '@eda/ai';
-import type { TenantTx } from '@eda/db';
-import { tr_fold } from '@eda/legal/text';
-import type { ModelMessage, UIMessage } from 'ai';
 import type {
   ChatActor,
   ChatPersistence,
@@ -11,7 +8,10 @@ import type {
   ChatSummary,
   RegeneratedTurnRecord,
   TurnRecord,
-} from '../../chat/persistence.ts';
+} from '@eda/assistant/chat/persistence';
+import type { TenantTx } from '@eda/db';
+import { tr_fold } from '@eda/legal/text';
+import type { ModelMessage, UIMessage } from 'ai';
 import {
   deleteConversation,
   getConversation,

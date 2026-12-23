@@ -4,14 +4,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AiCatalog, createGateway, loadBundledFixture } from '@eda/ai';
+import { createMcpBackend } from '@eda/assistant/chat/mcp-backend';
+import { ActiveTurns, MemoryChatPersistence } from '@eda/assistant/chat/persistence';
+import type { ChatDeps } from '@eda/assistant/chat/turn';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import type { EdaLogger } from '@eda/observability/logger';
 import type { McpClientProvider } from '../clients/yargi-mcp.ts';
 import type { ApiConfig } from '../config/load.ts';
 import { uuidv7 } from '../middleware/request-id.ts';
-import { createMcpBackend } from './mcp-backend.ts';
-import { ActiveTurns, MemoryChatPersistence } from './persistence.ts';
-import type { ChatDeps } from './turn.ts';
 
 function readOptional(path: string): string | null {
   try {

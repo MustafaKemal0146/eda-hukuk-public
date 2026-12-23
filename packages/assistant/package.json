@@ -1,0 +1,41 @@
+{
+  "name": "@eda/assistant",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./chat/turn": "./src/chat/turn.ts",
+    "./chat/persistence": "./src/chat/persistence.ts",
+    "./chat/ports": "./src/chat/ports.ts",
+    "./chat/citations": "./src/chat/citations.ts",
+    "./chat/mcp-backend": "./src/chat/mcp-backend.ts",
+    "./chat/heartbeat": "./src/chat/heartbeat.ts",
+    "./research": "./src/research/index.ts",
+    "./research/decisions": "./src/research/decisions/decisions.ts",
+    "./research/search-store": "./src/research/decisions/search-store.ts",
+    "./research/legislation": "./src/research/legislation/legislation.ts",
+    "./research/sources": "./src/research/sources/live-source.ts",
+    "./research/errors": "./src/research/sources/errors.ts",
+    "./kunye": "./src/kunye/kunye-check.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eda/ai": "workspace:*",
+    "@eda/contracts": "workspace:*",
+    "@eda/crypto": "workspace:*",
+    "@eda/kvkk": "workspace:*",
+    "@eda/legal": "workspace:*",
+    "@eda/observability": "workspace:*",
+    "ai": "catalog:"
+  },
+  "devDependencies": {
+    "@eda/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

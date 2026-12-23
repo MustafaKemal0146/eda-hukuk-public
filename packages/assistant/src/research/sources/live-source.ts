@@ -23,7 +23,7 @@ import type {
   McpSearchLegislationLiveResult,
 } from '@eda/contracts/mcp';
 import { abortableSleep, type Sleep, withBusyRetry } from '../../chat/mcp-backend.ts';
-import type { McpClientProvider } from '../../clients/yargi-mcp.ts';
+import type { McpClientProvider } from '../../chat/ports.ts';
 
 export class LiveSourceError extends Error {
   override name = 'LiveSourceError';
