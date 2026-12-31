@@ -1,8 +1,10 @@
-// Dilekçe dışa aktarımı: editör JSON'u -> düz bloklar -> Word (DOCX). Yazıcı kurumsal webdekiyle aynıdır
+// Dilekçe dışa aktarımı: editör JSON'u -> düz bloklar -> Word (DOCX); editör JSON'u -> DocAST -> UYAP
+// (UDF, Python belge motoru; bkz. udf/python-engine.ts). Yazıcı kurumsal webdekiyle aynıdır
 // (`@eda/editor/office`); dosya adı Türkçe karakterleri korur (RFC 5987) ve eski istemciler için ASCII yedek taşır.
+import { toDocAst } from '@eda/editor/docast';
 import { buildDocxBytes, docToBlocks } from '@eda/editor/office';
 import { docLayoutOf } from '@eda/editor/schema';
-import type { DocumentRecord } from './documents.ts';
+import { checkDoc, type DocumentRecord } from './documents.ts';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -45,4 +47,26 @@ type DocAttrsJson = { attrs?: Record<string, unknown> };
 export function docxOf(record: DocumentRecord): Uint8Array {
   const json = record.doc as DocAttrsJson & Parameters<typeof docToBlocks>[0];
   return buildDocxBytes(record.title, docToBlocks(json), docLayoutOf(json.attrs ?? {}));
+}
+
+export const UDF_MIME = 'application/octet-stream';
+
+/**
+ * Belge motorunun dışa aktarım isteği (`@eda/contracts` ExportRequest). DocAST kurumsal editörün aynı
+ * dönüştürücüsüyle (`toDocAst`) üretilir; e-imza ibaresi gibi yasaklı ifade varsa `DocAstError` atar.
+ */
+export function udfRequestOf(record: DocumentRecord, jobId: string): string {
+  const docAst = toDocAst(checkDoc(record.doc), {
+    kind: 'petition',
+    title: record.title,
+    citations: new Map(),
+    letterhead: null,
+    includeLetterhead: false,
+  });
+  return JSON.stringify({
+    jobId,
+    format: 'udf',
+    docAst,
+    options: { pageNumbers: true, fixedTimestamp: null },
+  });
 }

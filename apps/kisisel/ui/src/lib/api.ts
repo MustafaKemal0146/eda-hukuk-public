@@ -56,6 +56,15 @@ export type LoadedDocument = {
 
 export type SavedDocument = { rev: number; baslik: string; guncellendi: number };
 
+/** UYAP (UDF) çıktısı durumu (Python belge motoru; isteğe bağlı). */
+export type UdfStatus = (
+  | { durum: 'python_yok'; bulunan: string | null }
+  | { durum: 'kurulum_gerekli'; surum: string }
+  | { durum: 'kuruluyor' }
+  | { durum: 'hazir'; surum: string }
+  | { durum: 'hata'; mesaj: string }
+) & { gerekenPython: string; indirmeAdresi: string };
+
 export type RestoreResult = { sohbet: number; dilekce: number; ek: number };
 
 export type SaveKeyResult =
@@ -91,6 +100,20 @@ export async function errorOf(res: Response): Promise<ApiError> {
     // gövde JSON değil: genel ileti kalır
   }
   return new ApiError(res.status, code, message);
+}
+
+/** `Content-Disposition` içinden dosya adı (önce RFC 5987 `filename*`, sonra `filename`). */
+export function fileNameOf(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  if (star) {
+    try {
+      return decodeURIComponent(star);
+    } catch {
+      // bozuk kodlama: düz ada düşülür
+    }
+  }
+  return /filename="([^"]+)"/i.exec(header)?.[1] ?? fallback;
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -165,6 +188,20 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       return json<RestoreResult>(
         await send('/api/yedek/geri-yukle', { method: 'POST', body: form }),
       );
+    },
+
+    udfStatus: async () => json<UdfStatus>(await send('/api/udf')),
+
+    setupUdf: async () => json<UdfStatus>(await send('/api/udf/kur', { method: 'POST' })),
+
+    /** UDF baytları ve sunucunun verdiği dosya adı; hazır değilse sunucunun Türkçe iletisiyle ApiError. */
+    downloadUdf: async (id: string): Promise<{ blob: Blob; fileName: string }> => {
+      const res = await send(`/api/belgeler/${encodeURIComponent(id)}/udf`);
+      if (!res.ok) throw await errorOf(res);
+      return {
+        blob: await res.blob(),
+        fileName: fileNameOf(res.headers.get('content-disposition'), 'dilekce.udf'),
+      };
     },
 
     mcpInfo: async () => json<McpInfo>(await send('/api/mcp')),

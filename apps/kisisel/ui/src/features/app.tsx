@@ -354,6 +354,7 @@ export function App() {
                 api={api}
                 initial={open.doc}
                 onSaved={refreshDocuments}
+                onOpenSettings={() => setSettingsOpen(true)}
               />
             )}
           </main>

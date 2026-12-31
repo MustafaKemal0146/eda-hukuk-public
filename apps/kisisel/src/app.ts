@@ -10,6 +10,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { type ChatDeps, runTurn, stopTurn } from '@eda/assistant/chat/turn';
 import { AppError, fieldIssueOf, httpStatusOf, toEnvelope } from '@eda/contracts/errors';
 import { ChatStopRequest, ChatTurnRequest } from '@eda/contracts/stream';
+import { DocAstError } from '@eda/editor/docast';
 import type { EdaLogger } from '@eda/observability/logger';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -17,7 +18,7 @@ import { z } from 'zod';
 import { BACKUP_MIME, type Backup, MAX_BACKUP_BYTES, RestoreError } from './backup.ts';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
 import { type DocumentStore, MAX_TITLE_CHARS } from './documents.ts';
-import { contentDisposition, DOCX_MIME, docxOf } from './export.ts';
+import { contentDisposition, DOCX_MIME, docxOf, UDF_MIME, udfRequestOf } from './export.ts';
 import {
   ExtractError,
   type ExtractReason,
@@ -29,6 +30,13 @@ import { type FileStore, safeName } from './files.ts';
 import { bearerMatches, MCP_PATH } from './mcp/route.ts';
 import { MCP_MAX_BODY_BYTES } from './mcp/server.ts';
 import { type KeyVerifier, Settings } from './settings.ts';
+import {
+  PYTHON_DOWNLOAD_URL,
+  REQUIRED_PYTHON,
+  type UdfEngine,
+  UdfRenderError,
+  type UdfStatus,
+} from './udf/python-engine.ts';
 
 export const ACTOR = { orgId: 'kisisel', userId: 'kisisel' } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -50,6 +58,8 @@ export interface KisiselAppDeps {
   readonly files: FileStore;
   readonly documents: DocumentStore;
   readonly backup: Backup;
+  /** UYAP (UDF) çıktısı (Python belge motoru; isteğe bağlı). */
+  readonly udf: UdfEngine;
   readonly now?: () => Date;
   readonly ocr: OcrPort;
   /** Yerel MCP sunucusu (HTTP işleyici) ve stdio ile başlatma komutu (ayarlarda gösterilir). */
@@ -411,6 +421,81 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       'Content-Disposition': contentDisposition(r.title, 'docx'),
       'Cache-Control': 'no-store',
     });
+  });
+
+  // ---- UYAP (UDF) çıktısı
+  const udfBody = (st: UdfStatus) => ({
+    ...st,
+    gerekenPython: REQUIRED_PYTHON,
+    indirmeAdresi: PYTHON_DOWNLOAD_URL,
+  });
+  const udfNotReady = (c: Context, st: UdfStatus) => {
+    const message =
+      st.durum === 'python_yok'
+        ? `UYAP çıktısı için Python ${REQUIRED_PYTHON} gerekiyor${st.bulunan ? ` (bu bilgisayarda Python ${st.bulunan} var)` : ''}. Python'u kurup Ayarlar'dan UYAP çıktısını etkinleştirin.`
+        : st.durum === 'kuruluyor'
+          ? 'UYAP çıktısı kuruluyor; birkaç saniye sonra yeniden deneyin.'
+          : st.durum === 'hata'
+            ? st.mesaj
+            : 'UYAP çıktısı henüz etkin değil. Ayarlar’dan tek tıkla etkinleştirin.';
+    return c.json(
+      { error: { code: 'EXPORT_FAILED', reason: st.durum, message, requestId: deps.uuid() } },
+      503,
+    );
+  };
+  app.get('/api/udf', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(udfBody(await deps.udf.status()));
+  });
+  app.post('/api/udf/kur', async (c) => c.json(udfBody(await deps.udf.setup())));
+  app.get('/api/belgeler/:id/udf', async (c) => {
+    const r = docs.get(documentId(c));
+    const st = await deps.udf.status();
+    if (st.durum !== 'hazir') return udfNotReady(c, st);
+    let request: string;
+    try {
+      request = udfRequestOf(r, deps.uuid());
+    } catch (err) {
+      if (err instanceof DocAstError) {
+        return c.json(
+          {
+            error: {
+              code: 'EXPORT_FAILED',
+              reason: err.issue.code,
+              message: err.issue.message,
+              requestId: deps.uuid(),
+            },
+          },
+          422,
+        );
+      }
+      throw err;
+    }
+    try {
+      const bytes = await deps.udf.render(request);
+      deps.logger.info({ event: 'document.udf_exported', bytes: bytes.byteLength });
+      return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+        'Content-Type': UDF_MIME,
+        'Content-Disposition': contentDisposition(r.title, 'udf'),
+        'Cache-Control': 'no-store',
+      });
+    } catch (err) {
+      if (err instanceof UdfRenderError) {
+        deps.logger.warn({ event: 'document.udf_failed', code: err.code });
+        return c.json(
+          {
+            error: {
+              code: 'EXPORT_FAILED',
+              reason: err.code,
+              message: 'UYAP dosyası üretilemedi. Yeniden deneyin; sürerse Word olarak indirin.',
+              requestId: deps.uuid(),
+            },
+          },
+          500,
+        );
+      }
+      throw err;
+    }
   });
 
   // ---- yedek

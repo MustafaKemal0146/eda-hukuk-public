@@ -1,9 +1,16 @@
 'use client';
 // Ayarlar: API anahtarı (yalnız son dört hane görünür; değiştir veya kaldır), görünüm ve verilerin
 // durduğu klasör. Kurumsal ayarların (büro, üyelik, faturalama, MFA) kişisel uygulamada karşılığı yok.
-import { Alert, Button, Dialog, IconButton, SegmentedControl } from '@eda/ui';
+import { Alert, Button, Dialog, Icon, IconButton, Loader, SegmentedControl } from '@eda/ui';
 import { useEffect, useRef, useState } from 'react';
-import { type Api, ApiError, BACKUP_URL, type Durum, type McpInfo } from '../../lib/api.ts';
+import {
+  type Api,
+  ApiError,
+  BACKUP_URL,
+  type Durum,
+  type McpInfo,
+  type UdfStatus,
+} from '../../lib/api.ts';
 import { claudeCodeHttp, claudeCodeStdio, desktopConfig } from '../../lib/mcp-config.ts';
 import type { Theme } from '../../lib/prefs.ts';
 import { KeySetupForm } from '../setup/key-setup.tsx';
@@ -195,6 +202,8 @@ export function SettingsDialog({
 
         <McpSection api={api} open={open} />
 
+        <UdfSection api={api} open={open} />
+
         <section aria-labelledby="ayar-gorunum" className="flex flex-col gap-3">
           <h3 id="ayar-gorunum" className="text-body font-semibold text-fg">
             Görünüm
@@ -321,5 +330,109 @@ function BackupControls({ api }: { api: Api }) {
         </Alert>
       )}
     </div>
+  );
+}
+
+/** UYAP (UDF) çıktısı: Python isteğe bağlı; durum, Python indirme adresi ve tek tık etkinleştirme. */
+function UdfSection({ api, open }: { api: Api; open: boolean }) {
+  const [st, setSt] = useState<UdfStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const refresh = () => {
+    setFailed(false);
+    api
+      .udfStatus()
+      .then(setSt)
+      .catch(() => setFailed(true));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pencere her açıldığında durum yeniden okunur.
+  useEffect(() => {
+    if (open) refresh();
+  }, [open]);
+
+  const enable = () => {
+    setBusy(true);
+    api
+      .setupUdf()
+      .then(setSt)
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <section aria-labelledby="ayar-udf" className="flex flex-col gap-2">
+      <h3 id="ayar-udf" className="text-body font-semibold text-fg">
+        UYAP (UDF) çıktısı
+      </h3>
+      <p className="text-body-sm text-fg-muted">
+        Dilekçeleri UYAP Doküman Editörü’nün açtığı .udf biçiminde indirmek içindir. Word çıktısı
+        bunsuz da çalışır.
+      </p>
+      {failed && <Alert tone="danger">Durum okunamadı. Uygulamayı yeniden başlatın.</Alert>}
+      {st === null && !failed && <Loader label="Denetleniyor" />}
+      {st?.durum === 'hazir' && (
+        <p className="flex items-center gap-2 text-body-sm text-fg">
+          <Icon icon="status.verified" size="sm" className="text-success" />
+          Etkin (Python {st.surum})
+        </p>
+      )}
+      {st?.durum === 'kuruluyor' && <Loader label="Kuruluyor" />}
+      {st?.durum === 'kurulum_gerekli' && (
+        <div className="flex flex-col gap-2">
+          <p className="text-body-sm text-fg-muted">
+            Bu bilgisayarda Python {st.surum} bulundu. Etkinleştirince gereken bileşen bir kez
+            internetten indirilir (birkaç MB, yalnız bu uygulamanın klasörüne kurulur).
+          </p>
+          <div>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={busy}
+              loadingLabel="Kuruluyor…"
+              onClick={enable}
+            >
+              UYAP çıktısını etkinleştir
+            </Button>
+          </div>
+        </div>
+      )}
+      {st?.durum === 'python_yok' && (
+        <div className="flex flex-col gap-2">
+          <p className="text-body-sm text-fg-muted">
+            UYAP çıktısı için Python {st.gerekenPython} gerekiyor
+            {st.bulunan ? ` (bu bilgisayarda Python ${st.bulunan} var)` : ''}. Python’u resmî
+            sitesinden kurduktan sonra “Yeniden denetle”ye basın.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={st.indirmeAdresi}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-control-sm items-center gap-1.5 rounded-md border border-border px-3 text-body-sm font-medium text-fg hover:bg-surface-sunken focus-visible:focus-ring"
+            >
+              Python’u indir (python.org)
+              <Icon icon="action.external" size="sm" />
+            </a>
+            <Button size="sm" variant="ghost" onClick={refresh}>
+              Yeniden denetle
+            </Button>
+          </div>
+        </div>
+      )}
+      {st?.durum === 'hata' && (
+        <Alert
+          tone="danger"
+          title="UYAP çıktısı kurulamadı"
+          actions={
+            <Button size="sm" variant="outline" loading={busy} onClick={enable}>
+              Yeniden dene
+            </Button>
+          }
+        >
+          {st.mesaj}
+        </Alert>
+      )}
+    </section>
   );
 }

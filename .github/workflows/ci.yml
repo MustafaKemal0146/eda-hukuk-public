@@ -60,6 +60,15 @@ jobs:
         run: pnpm --filter @eda/kisisel-ui build
       - name: Duman testi (gerçek süreç, HTTP yüzeyi)
         run: bash apps/kisisel/scripts/smoke.sh
+      # UYAP (UDF) çıktısı isteğe bağlı Python 3.14 ister; burada gerçek kurulum (özet doğrulamalı pip)
+      # ve gerçek belge motoruyla UDF üretimi denenir.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: UYAP çıktısı (gerçek Python 3.14)
+        run: |
+          node apps/kisisel/scripts/udf-requirements.ts --check
+          EDA_UDF_E2E=1 pnpm --filter @eda/kisisel exec vitest run test/udf.test.ts
 
   doc-engine:
     name: Belge motoru (Python)

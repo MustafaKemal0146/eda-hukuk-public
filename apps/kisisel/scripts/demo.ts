@@ -13,6 +13,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { ACTOR, createKisiselApp } from '../src/app.ts';
 import { Backup } from '../src/backup.ts';
+import { loadConfig } from '../src/config/index.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { createOcr } from '../src/extract/ocr.ts';
@@ -20,6 +21,7 @@ import { FileStore } from '../src/files.ts';
 import { createEdaMcpHandler } from '../src/mcp/server.ts';
 import { Settings } from '../src/settings.ts';
 import { Store } from '../src/store.ts';
+import { PythonUdfEngine } from '../src/udf/python-engine.ts';
 
 const port = Number(process.argv[2] ?? 8799);
 const SCENARIO = '/senaryo chat_tool_search_personal ';
@@ -120,6 +122,7 @@ const app = createKisiselApp({
   files,
   documents,
   backup,
+  udf: new PythonUdfEngine({ dataDir, ...loadConfig().udf, logger }),
 
   ocr,
   // MCP: yalnız hukuk_sor (simülasyon); karar/mevzuat araçları deneme sunucusunda kapalı.

@@ -97,6 +97,11 @@ function setup(
     files,
     documents,
     backup,
+    udf: {
+      status: async () => ({ durum: 'python_yok', bulunan: null }),
+      setup: async () => ({ durum: 'python_yok', bulunan: null }),
+      render: async () => new Uint8Array(),
+    },
 
     ocr: { recognize: async () => 'Kiracı 31.12.2027 tarihinde boşaltmayı üstlenir.' },
     uiDir: opts.uiDir ?? null,
@@ -338,16 +343,17 @@ describe('yapılandırma', () => {
   it('varsayılan veri klasörü işletim sistemine göre; port doğrulanır', () => {
     expect(defaultDataDir({ APPDATA: 'C:\\U\\AppData\\Roaming' }, 'win32')).toContain('EDA Hukuk');
     expect(defaultDataDir({ XDG_DATA_HOME: '/x' }, 'linux')).toBe('/x/eda-hukuk');
-    expect(loadConfig({ EDA_DATA_DIR: '/d' })).toEqual({
-      dataDir: '/d',
-      port: 8790,
-      openBrowser: true,
-    });
-    expect(loadConfig({ EDA_DATA_DIR: '/d', EDA_PORT: '9000', EDA_NO_BROWSER: '1' })).toEqual({
-      dataDir: '/d',
-      port: 9000,
-      openBrowser: false,
-    });
+    const base = loadConfig({ EDA_DATA_DIR: '/d' });
+    expect(base).toMatchObject({ dataDir: '/d', port: 8790, openBrowser: true });
+    // UYAP çıktısı: belge motoru ve betikler depodaki yerlerinden; Python seçilmemişse PATH'te aranır.
+    expect(base.udf.python).toBeNull();
+    expect(base.udf.engineSrc).toBe(join(import.meta.dirname, '../../../services/doc-engine/src'));
+    for (const p of [base.udf.engineSrc, base.udf.runner, base.udf.requirements]) {
+      expect(statSync(p).isFile() || statSync(p).isDirectory()).toBe(true);
+    }
+    expect(
+      loadConfig({ EDA_DATA_DIR: '/d', EDA_PORT: '9000', EDA_NO_BROWSER: '1', EDA_PYTHON: '/py' }),
+    ).toMatchObject({ dataDir: '/d', port: 9000, openBrowser: false, udf: { python: '/py' } });
     expect(() => loadConfig({ EDA_PORT: '80' })).toThrow();
     expect(() => loadConfig({ EDA_PORT: 'abc' })).toThrow();
   });

@@ -20,6 +20,7 @@ import { createEdaMcpHandler, serveEdaStdio } from './mcp/server.ts';
 import type { McpToolDeps } from './mcp/tools.ts';
 import { anthropicKeyVerifier, Settings } from './settings.ts';
 import { SqliteChatPersistence, Store } from './store.ts';
+import { PythonUdfEngine } from './udf/python-engine.ts';
 
 const stdioMode = process.argv.includes('--mcp');
 const config = loadConfig();
@@ -88,6 +89,7 @@ function runApp(): void {
     files,
     documents,
     backup,
+    udf: new PythonUdfEngine({ dataDir: config.dataDir, ...config.udf, logger }),
 
     ocr,
     mcp: {

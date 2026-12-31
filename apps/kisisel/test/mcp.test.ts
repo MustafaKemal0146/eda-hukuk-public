@@ -257,6 +257,11 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
     files,
     documents,
     backup,
+    udf: {
+      status: async () => ({ durum: 'python_yok', bulunan: null }),
+      setup: async () => ({ durum: 'python_yok', bulunan: null }),
+      render: async () => new Uint8Array(),
+    },
 
     ocr: { recognize: async () => '' },
     mcp: {

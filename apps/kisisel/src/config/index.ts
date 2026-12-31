@@ -3,6 +3,7 @@
 // sisteminin kullanıcıya özel uygulama verisi klasörüdür.
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const HOST = '127.0.0.1';
 export const DEFAULT_PORT = 8790;
@@ -12,7 +13,17 @@ export interface KisiselConfig {
   readonly port: number;
   /** Açılışta tarayıcı açılsın mı (`EDA_NO_BROWSER=1` kapatır; testler ve sunucu kullanımı). */
   readonly openBrowser: boolean;
+  /** UYAP (UDF) çıktısı: Python belge motoru ve çağırıcı betik (Python isteğe bağlı). */
+  readonly udf: {
+    readonly engineSrc: string;
+    readonly runner: string;
+    readonly requirements: string;
+    /** `EDA_PYTHON`: belirli bir Python yürütülebiliri; verilmezse PATH'te aranır. */
+    readonly python: string | null;
+  };
 }
+
+const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
 export function defaultDataDir(env: NodeJS.ProcessEnv = process.env, os = platform()): string {
   if (os === 'win32')
@@ -30,5 +41,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KisiselConfig 
     dataDir: env.EDA_DATA_DIR ?? defaultDataDir(env),
     port,
     openBrowser: env.EDA_NO_BROWSER !== '1',
+    udf: {
+      engineSrc: env.EDA_DOC_ENGINE_SRC ?? here('../../../../services/doc-engine/src'),
+      runner: here('../../py/udf_render.py'),
+      requirements: here('../../py/requirements-udf.txt'),
+      python: env.EDA_PYTHON ?? null,
+    },
   };
 }

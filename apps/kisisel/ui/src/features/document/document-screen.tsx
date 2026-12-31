@@ -34,9 +34,12 @@ export function DocumentScreen({
   api,
   initial,
   onSaved,
+  onOpenSettings,
 }: {
   api: Api;
   initial: LoadedDocument;
+  /** UYAP çıktısı kurulu değilse Ayarlar açılır. */
+  onOpenSettings: () => void;
   /** Başlık veya içerik kaydedilince (yan listeyi tazelemek için). */
   onSaved: () => void;
 }) {
@@ -159,6 +162,34 @@ export function DocumentScreen({
     return () => ro.disconnect();
   }, []);
 
+  const [udfBusy, setUdfBusy] = useState(false);
+  const [udfError, setUdfError] = useState<{ message: string; setup: boolean } | null>(null);
+  const downloadUdf = async () => {
+    setUdfError(null);
+    setUdfBusy(true);
+    try {
+      await flush();
+      const { blob, fileName } = await api.downloadUdf(initial.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      const e = err instanceof ApiError ? err : null;
+      setUdfError({
+        message: e?.message ?? 'UYAP dosyası indirilemedi.',
+        // Sunucu "hazır değil" (503) derse çözüm Ayarlar'dadır.
+        setup: e?.status === 503,
+      });
+    } finally {
+      setUdfBusy(false);
+    }
+  };
+
   const download = async () => {
     await flush();
     const a = document.createElement('a');
@@ -203,6 +234,17 @@ export function DocumentScreen({
         >
           Word indir
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          leadingIcon="action.export"
+          loading={udfBusy}
+          loadingLabel="Hazırlanıyor…"
+          disabled={state === 'conflict'}
+          onClick={() => void downloadUdf()}
+        >
+          UYAP (UDF)
+        </Button>
       </div>
       <div
         role="toolbar"
@@ -211,6 +253,28 @@ export function DocumentScreen({
       >
         <FormatToolbar editor={editor} state={format} editable={state !== 'conflict'} />
       </div>
+      {udfError && (
+        <div className="px-3 pt-3 md:px-4">
+          <Alert
+            tone="warning"
+            title="UYAP dosyası indirilemedi"
+            actions={
+              <>
+                {udfError.setup && (
+                  <Button size="sm" variant="outline" onClick={onOpenSettings}>
+                    Ayarları aç
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setUdfError(null)}>
+                  Kapat
+                </Button>
+              </>
+            }
+          >
+            {udfError.message}
+          </Alert>
+        </div>
+      )}
       {state === 'conflict' && (
         <div className="px-3 pt-3 md:px-4">
           <Alert

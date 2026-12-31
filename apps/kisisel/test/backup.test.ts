@@ -192,6 +192,11 @@ describe('yedek HTTP uçları', () => {
       files,
       documents,
       backup,
+      udf: {
+        status: async () => ({ durum: 'python_yok', bulunan: null }),
+        setup: async () => ({ durum: 'python_yok', bulunan: null }),
+        render: async () => new Uint8Array(),
+      },
       now: () => new Date('2026-12-23T10:00:00Z'),
       ocr: { recognize: async () => '' },
       uiDir: null,
