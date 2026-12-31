@@ -1,5 +1,7 @@
 // Sohbet mesaj tipi ve parça okuyucuları (kurumsal web ile aynı akış sözleşmesi, 022 §5). Kalıcı data
 // parçaları aynı `type` + `id` ile yerinde güncellenir; geçici `data-pipeline` mesaja yazılmaz.
+
+import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
 import type {
   CitationItem,
   EdaDataParts,
@@ -7,6 +9,7 @@ import type {
   NoticeData,
   SourceItem,
 } from '@eda/contracts/stream';
+import { extractAttributedQuotes } from '@eda/legal/kunye';
 import type { UIMessage } from 'ai';
 
 export type EdaUIMessage = UIMessage<MessageMetadata, EdaDataParts>;
@@ -88,4 +91,38 @@ export function conversationStatuses(
     }
   }
   return map;
+}
+
+/**
+ * Yanıtlarda bir kaynağa (`[K#]`) atfedilen tırnak içi alıntılar, sohbet boyunca: karar okuyucu bunları
+ * metinde arar ve vurgular. Atıf kuralı sunucudaki alıntı denetimiyle aynıdır (aynı eşikler).
+ */
+export function quotesByRef(messages: readonly EdaUIMessage[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const m of messages) {
+    if (m.role !== 'assistant') continue;
+    const quotes = extractAttributedQuotes(splitMessageText(m).answer, {
+      minChars: CONFIG_DEFAULTS['citations.quoteMinChars'],
+      windowChars: CONFIG_DEFAULTS['citations.quoteAttributionWindowChars'],
+    });
+    for (const q of quotes) {
+      const list = out.get(q.ref) ?? [];
+      if (!list.includes(q.quote)) list.push(q.quote);
+      out.set(q.ref, list);
+    }
+  }
+  return out;
+}
+
+/** Karar kaynağının portal kimliği (`bedesten:1000001`); karar değilse null. */
+export function decisionKeyOf(
+  source: SourceItem,
+): { source: 'bedesten' | 'anayasa' | 'uyusmazlik'; documentId: string } | null {
+  if (source.kind !== 'decision' || source.origin !== 'live') return null;
+  const at = source.sourceId.indexOf(':');
+  const portal = source.sourceId.slice(0, at);
+  const documentId = source.sourceId.slice(at + 1);
+  if (at <= 0 || documentId === '') return null;
+  if (portal !== 'bedesten' && portal !== 'anayasa' && portal !== 'uyusmazlik') return null;
+  return { source: portal, documentId };
 }

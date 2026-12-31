@@ -9,6 +9,7 @@ import { createLogger } from '@eda/observability/logger';
 import { unzipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
 import { loadConfig } from '../src/config/index.ts';
 import { createChatDeps } from '../src/deps.ts';
@@ -216,6 +217,7 @@ function setup(udf: UdfEngine) {
     files,
     documents,
     backup: new Backup(store, '/yok'),
+    archive: new DecisionArchive(store),
     udf,
     ocr: { recognize: async () => '' },
     uiDir: null,

@@ -67,6 +67,41 @@ export type UdfStatus = (
 
 export type RestoreResult = { sohbet: number; dilekce: number; ek: number };
 
+export type DecisionSource = 'bedesten' | 'anayasa' | 'uyusmazlik';
+
+/** Arşivdeki karar (liste satırı). `snippet` özgün metinden parça ve eşleşme konumları. */
+export type ArchiveItem = {
+  source: DecisionSource;
+  documentId: string;
+  shortKunye: string;
+  title: string;
+  court: string;
+  decisionDate: string | null;
+  url: string;
+  fetchedAt: number;
+  snippet: { text: string; marks: [number, number][] } | null;
+};
+
+export type ArchiveList = { toplam: number; sayfaBoyu: number; items: ArchiveItem[] };
+
+/** Kararın tam metni (bölümler); `arsivde` yerelde saklandı mı. */
+export type ArchivedDecision = {
+  arsivde: boolean;
+  karar: {
+    source: DecisionSource;
+    document_id: string;
+    court: string;
+    chamber: string | null;
+    esas_no: string | null;
+    karar_no: string | null;
+    decision_date: string | null;
+    title: string;
+    url: string;
+    text_status: 'ok' | 'text_unavailable';
+    sections: { no: number; role: string; markdown: string | null }[];
+  };
+};
+
 export type SaveKeyResult =
   | { ok: true; dogrulandi: boolean }
   | { ok: false; neden: 'bicim' | 'gecersiz' };
@@ -178,6 +213,26 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
 
     deleteDocument: async (id: string) => {
       const res = await send(`/api/belgeler/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    searchArchive: async (q: string, sayfa = 1) =>
+      json<ArchiveList>(
+        await send(
+          `/api/kararlar?q=${encodeURIComponent(q)}&sayfa=${encodeURIComponent(String(sayfa))}`,
+        ),
+      ),
+
+    /** Karar arşivdeyse oradan; değilse bir kez resmî portaldan getirilip arşive yazılır. */
+    loadDecision: async (source: DecisionSource, documentId: string) =>
+      json<ArchivedDecision>(
+        await send(`/api/kararlar/${source}/${encodeURIComponent(documentId)}`),
+      ),
+
+    deleteDecision: async (source: DecisionSource, documentId: string) => {
+      const res = await send(`/api/kararlar/${source}/${encodeURIComponent(documentId)}`, {
+        method: 'DELETE',
+      });
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
 

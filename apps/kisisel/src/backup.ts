@@ -28,7 +28,7 @@ export const PRE_RESTORE_FILE = 'geri-yukleme-oncesi.db';
 export const BACKUP_MIME = 'application/vnd.sqlite3';
 
 /** Yabancı anahtar sırasıyla: önce ebeveyn tablo. */
-const TABLES = ['conversations', 'files', 'documents'] as const;
+const TABLES = ['conversations', 'files', 'documents', 'decisions'] as const;
 const SQLITE_MAGIC = 'SQLite format 3\0';
 
 export type RestoreReason = 'tur' | 'bozuk' | 'yeni_surum' | 'buyuk';
@@ -180,6 +180,11 @@ export class Backup {
             .join(', ');
           db.exec(`INSERT INTO main.${t} (${cols}) SELECT ${cols} FROM yedek.${t}`);
         }
+        // Karar arşivinin tam metin dizini (sanal tablo): satır kimlikleriyle birlikte taşınır.
+        db.exec('DELETE FROM main.decisions_fts');
+        db.exec(
+          'INSERT INTO main.decisions_fts (rowid, head, body) SELECT rowid, head, body FROM yedek.decisions_fts',
+        );
         for (const key of CARRIED_SETTING_KEYS) {
           db.prepare(
             `INSERT INTO main.settings (key, value) SELECT key, value FROM yedek.settings WHERE key = ?

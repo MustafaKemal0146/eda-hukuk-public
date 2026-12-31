@@ -21,6 +21,8 @@ export function Sidebar({
   onNewDocument,
   onOpenDocument,
   onDeleteDocument,
+  archiveActive,
+  onOpenArchive,
 }: {
   items: readonly ConversationListItem[] | null;
   activeId: string | null;
@@ -35,6 +37,8 @@ export function Sidebar({
   onNewDocument: () => void;
   onOpenDocument: (id: string) => void;
   onDeleteDocument: (id: string) => Promise<void>;
+  archiveActive: boolean;
+  onOpenArchive: () => void;
 }) {
   const [toDelete, setToDelete] = useState<{
     kind: 'chat' | 'doc';
@@ -65,6 +69,23 @@ export function Sidebar({
           <span className="flex-1 text-left">Yeni sohbet</span>
           <Kbd>Ctrl ⇧ O</Kbd>
         </button>
+        <a
+          href="/?kararlar"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            onOpenArchive();
+          }}
+          aria-current={archiveActive ? 'page' : undefined}
+          className={
+            archiveActive
+              ? 'flex min-h-sidebar-item items-center gap-2 rounded-md bg-primary-soft px-2.5 text-body-sm font-medium text-fg focus-visible:focus-ring-inset'
+              : 'flex min-h-sidebar-item items-center gap-2 rounded-md px-2.5 text-body-sm text-fg-muted transition-colors duration-fast hover:bg-primary-soft hover:text-fg focus-visible:focus-ring-inset'
+          }
+        >
+          <Icon icon="nav.decisions" size="sm" className="text-fg-muted" />
+          <span className="flex-1">Kararlarım</span>
+        </a>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">

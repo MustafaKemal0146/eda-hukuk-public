@@ -8,12 +8,14 @@ import type { SourceBackend } from '@eda/ai';
 import { createLogger } from '@eda/observability/logger';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { DecisionArchive } from '../src/archive.ts';
 import { Backup, PRE_RESTORE_FILE, RestoreError } from '../src/backup.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
 import { Settings } from '../src/settings.ts';
 import { SqliteChatPersistence, Store } from '../src/store.ts';
+import { decisionDoc } from './helpers/decision.ts';
 
 const PORT = 8790;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -69,10 +71,16 @@ describe('yedek', () => {
     const a = tempDir();
     const src = await filled(a, 'Eski bilgisayardaki dilekçe');
     const pseudo = Buffer.from(src.settings.pseudonymKey()).toString('hex');
+    new DecisionArchive(src.store).put(
+      decisionDoc('7000001', ['künye', 'Kıdem tazminatı kararı.']),
+    );
     const bytes = new Backup(src.store, a).create();
 
     const b = tempDir();
     const dst = await filled(b, 'Silinecek dilekçe');
+    new DecisionArchive(dst.store).put(
+      decisionDoc('7000002', ['künye', 'İhbar tazminatı kararı.']),
+    );
     const otherKey = `sk-ant-api03-${'z'.repeat(40)}`;
     dst.settings.setApiKey(otherKey);
     const token = dst.settings.mcpToken();
@@ -81,6 +89,10 @@ describe('yedek', () => {
     expect(new DocumentStore(dst.store).list().map((d) => d.title)).toEqual([
       'Eski bilgisayardaki dilekçe',
     ]);
+    // Karar arşivi de yedekteki hâline döner; tam metin dizini birlikte gelir.
+    const archive = new DecisionArchive(dst.store);
+    expect(archive.search('kidem').items.map((i) => i.documentId)).toEqual(['7000001']);
+    expect(archive.search('ihbar').total).toBe(0);
     expect(dst.settings.apiKey()).toBe(otherKey);
     expect(dst.settings.mcpToken()).toBe(token);
     expect(Buffer.from(dst.settings.pseudonymKey()).toString('hex')).toBe(pseudo);
@@ -192,6 +204,7 @@ describe('yedek HTTP uçları', () => {
       files,
       documents,
       backup,
+      archive: new DecisionArchive(store),
       udf: {
         status: async () => ({ durum: 'python_yok', bulunan: null }),
         setup: async () => ({ durum: 'python_yok', bulunan: null }),

@@ -184,3 +184,53 @@ export function matchQuote(
   }
   return { status: 'matched', fragments: fragments.length };
 }
+
+export type QuoteLocation =
+  | { status: 'matched'; paragraphs: number[] }
+  | { status: 'mismatch' }
+  | { status: 'too_short' };
+
+/**
+ * Alıntının hangi paragraf(lar)da geçtiğini bulur (karar okuyucuda vurgulama). Kural ve normalleştirme
+ * `matchQuote` ile birebir aynıdır: parçalar `fragmentMinChars` süzgecinden geçer ve sırayla aranır;
+ * böylece vurgulanan yer alıntı denetiminin "bulundu" dediği yerdir, iki ayrı yorum oluşmaz.
+ */
+export function locateQuote(
+  quote: string,
+  paragraphs: readonly string[],
+  opts: { fragmentMinChars: number },
+): QuoteLocation {
+  const fragments = quote
+    .split(ELLIPSIS)
+    .map(quoteCmpNorm)
+    .filter((f) => f.length >= opts.fragmentMinChars);
+  if (fragments.length === 0) return { status: 'too_short' };
+  // `matchQuote` ile aynı samanlık: ` p1 p2 … ` (her paragraf normalleştirilip boşlukla birleşir).
+  const starts: number[] = [];
+  let hay = ' ';
+  for (const p of paragraphs) {
+    starts.push(hay.length);
+    hay += `${quoteCmpNorm(p)} `;
+  }
+  const paragraphAt = (offset: number): number => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((starts[mid] ?? 0) <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const found = new Set<number>();
+  let pos = 0;
+  for (const f of fragments) {
+    const at = hay.indexOf(f, pos);
+    if (at === -1) return { status: 'mismatch' };
+    const first = paragraphAt(at);
+    const last = paragraphAt(at + f.length - 1);
+    for (let i = first; i <= last; i += 1) found.add(i);
+    pos = at + f.length;
+  }
+  return { status: 'matched', paragraphs: [...found].sort((a, b) => a - b) };
+}

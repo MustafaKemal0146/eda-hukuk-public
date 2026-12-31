@@ -5,13 +5,14 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SourceBackend } from '@eda/ai';
+import { type SourceBackend, SourceError } from '@eda/ai';
 import { LiveQuota } from '@eda/assistant/research/search-store';
 import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
 import { createLogger } from '@eda/observability/logger';
 import { strToU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
@@ -69,7 +70,13 @@ afterEach(() => {
 });
 
 function setup(
-  opts: { mock?: boolean; verify?: KeyVerifier; uiDir?: string | null; dataDir?: string } = {},
+  opts: {
+    mock?: boolean;
+    verify?: KeyVerifier;
+    uiDir?: string | null;
+    dataDir?: string;
+    backend?: SourceBackend;
+  } = {},
 ) {
   const store = Store.open(opts.dataDir ?? ':memory:');
   const settings = new Settings(store);
@@ -81,7 +88,7 @@ function setup(
     store,
     settings,
     logger,
-    backend,
+    backend: opts.backend ?? backend,
     attachments: files,
     uuid,
     ...(opts.mock === false
@@ -99,6 +106,7 @@ function setup(
     files,
     documents,
     backup,
+    archive: new DecisionArchive(store),
     udf: {
       status: async () => ({ durum: 'python_yok', bulunan: null }),
       setup: async () => ({ durum: 'python_yok', bulunan: null }),
@@ -578,5 +586,74 @@ describe('kişisel sınırlar (tek kullanıcı)', () => {
     for (let i = 0; i < 11; i += 1) if (quota.take(1_000 + i).ok) ok += 1;
     expect(ok).toBe(10);
     expect(quota.take(61_001).ok).toBe(true);
+  });
+});
+
+describe('karar arşivi uçları', () => {
+  type Karar = { arsivde: boolean; karar: { sections: { markdown: string | null }[] } };
+  type Liste = { toplam: number; items: { documentId: string }[] };
+  const doc = {
+    source: 'bedesten' as const,
+    document_id: '1000009',
+    court_type: 'yargitay' as const,
+    court: 'Yargıtay',
+    chamber: '3. Hukuk Dairesi',
+    esas_no: '2024/100',
+    karar_no: '2025/200',
+    decision_date: '2025-01-02' as const,
+    title: 'Yargıtay 3. HD',
+    snippet: null,
+    url: 'https://mevzuat.adalet.gov.tr/ictihat/1000009',
+    retrieved_at: '2026-12-31' as const,
+    text_status: 'ok' as const,
+    total_sections: 1,
+    sections: [{ no: 1, role: 'gerekce', chars: 20, markdown: 'Tahliye taahhüdü geçerlidir.' }],
+  };
+
+  it('arşivde olmayan karar bir kez getirilir, arşive yazılır, sonra aranır ve silinir', async () => {
+    let live = 0;
+    const { req } = setup({
+      backend: {
+        ...backend,
+        getDecision: async () => {
+          live += 1;
+          return doc;
+        },
+      },
+    });
+    const first = (await (await req('/api/kararlar/bedesten/1000009')).json()) as Karar;
+    expect(first.arsivde).toBe(true);
+    expect(first.karar.sections[0]?.markdown).toBe('Tahliye taahhüdü geçerlidir.');
+    const again = (await (await req('/api/kararlar/bedesten/1000009')).json()) as Karar;
+    expect(again.arsivde).toBe(true);
+    expect(live).toBe(1);
+    const found = (await (await req('/api/kararlar?q=tahliye')).json()) as Liste;
+    expect(found.toplam).toBe(1);
+    expect(found.items[0]?.documentId).toBe('1000009');
+    expect(
+      (await req('/api/kararlar/bedesten/1000009', { method: 'DELETE', headers: ORIGIN })).status,
+    ).toBe(204);
+    expect(((await (await req('/api/kararlar?q=tahliye')).json()) as Liste).toplam).toBe(0);
+  });
+
+  it('geçersiz kaynak veya kimlik 404; portal hatası kaynak hatası olarak döner', async () => {
+    const { req } = setup();
+    expect((await req('/api/kararlar/baska/1')).status).toBe(404);
+    expect((await req('/api/kararlar/bedesten/..%2F..%2Fetc')).status).toBe(404);
+    const r = await req('/api/kararlar/bedesten/1000001');
+    expect(r.status).toBe(500);
+    const { req: req2 } = setup({
+      backend: {
+        ...backend,
+        getDecision: async () => {
+          throw new SourceError('SOURCE_DOCUMENT_NOT_FOUND');
+        },
+      },
+    });
+    const nf = await req2('/api/kararlar/bedesten/1000001');
+    expect(nf.status).toBe(404);
+    expect(((await nf.json()) as { error: { code: string } }).error.code).toBe(
+      'SOURCE_DOCUMENT_NOT_FOUND',
+    );
   });
 });

@@ -22,7 +22,7 @@ import {
 import type { ModelMessage, UIMessage } from 'ai';
 
 export const DB_FILE = 'eda-hukuk.db';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const MIGRATIONS: readonly string[] = [
   `CREATE TABLE settings (
@@ -66,6 +66,24 @@ const MIGRATIONS: readonly string[] = [
      updated_at INTEGER NOT NULL
    ) STRICT;
    CREATE INDEX documents_updated ON documents (updated_at DESC);`,
+  // 4: karar arşivi (okunan kararın tam metni; resmî portala ikinci kez gidilmez) ve tam metin dizini.
+  // Dizine Türkçe katlanmış metin yazılır (archive.ts `foldTr`); `rowid` = decisions.id.
+  `CREATE TABLE decisions (
+     id INTEGER PRIMARY KEY,
+     source TEXT NOT NULL,
+     document_id TEXT NOT NULL,
+     short_kunye TEXT NOT NULL,
+     title TEXT NOT NULL,
+     court TEXT NOT NULL,
+     decision_date TEXT,
+     url TEXT NOT NULL,
+     doc TEXT NOT NULL,
+     body TEXT NOT NULL,
+     fetched_at INTEGER NOT NULL,
+     UNIQUE (source, document_id)
+   ) STRICT;
+   CREATE INDEX decisions_fetched ON decisions (fetched_at DESC);
+   CREATE VIRTUAL TABLE decisions_fts USING fts5(head, body, tokenize = 'unicode61 remove_diacritics 2');`,
 ];
 
 type Row = {

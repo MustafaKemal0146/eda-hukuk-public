@@ -4,6 +4,7 @@
 // Kaynak çipine tıklanınca sağdaki kaynak panelinde ilgili künye öne çıkar.
 import { useChat } from '@ai-sdk/react';
 import { scopeToRequest } from '@eda/contracts/scope';
+import type { SourceItem } from '@eda/contracts/stream';
 import {
   type ChatTurnRequest,
   dataPartSchemas,
@@ -15,16 +16,18 @@ import { Alert, Badge, Button, EnvironmentStrip, Icon, Loader } from '@eda/ui';
 import { ConversationView, Message, MessageActions, ReasoningBlock } from '@eda/ui/ai-elements';
 import { DefaultChatTransport, type FileUIPart } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api } from '../../lib/api.ts';
+import type { Api, DecisionSource } from '../../lib/api.ts';
 import { turnUrl } from '../../lib/api.ts';
 import {
   conversationSources,
   conversationStatuses,
+  decisionKeyOf,
   type EdaUIMessage,
   maskedCountOf,
   messageCitations,
   messageNotices,
   messageSources,
+  quotesByRef,
   splitMessageText,
   userText,
 } from '../../lib/chat-types.ts';
@@ -125,6 +128,7 @@ export function ChatScreen({
   onModeChange,
   onTurnFinished,
   onOpenSettings,
+  onOpenDecision,
   onToDocument,
 }: {
   api: Api;
@@ -136,6 +140,8 @@ export function ChatScreen({
   onModeChange: (mode: ComposerMode) => void;
   onTurnFinished: () => void;
   onOpenSettings: () => void;
+  /** Kaynak panelinden kararı okuyucuda açar; yanıtın o karara atfettiği alıntılar vurgulanır. */
+  onOpenDecision?: (source: DecisionSource, documentId: string, quotes: string[]) => void;
   /** Yanıtı yeni bir dilekçe olarak açar (atıflar künye metniyle). */
   onToDocument: (markdown: string) => Promise<void>;
 }) {
@@ -214,6 +220,7 @@ export function ChatScreen({
 
   const sourceMap = useMemo(() => conversationSources(messages), [messages]);
   const statuses = useMemo(() => conversationStatuses(messages), [messages]);
+  const quotes = useMemo(() => quotesByRef(messages), [messages]);
   const allSources = useMemo(() => [...sourceMap.values()], [sourceMap]);
   const citations: CitationContextValue = useMemo(
     () => ({
@@ -434,6 +441,14 @@ export function ChatScreen({
           <SourcesPanel
             sources={allSources}
             statuses={statuses}
+            {...(onOpenDecision
+              ? {
+                  onReadDecision: (s: SourceItem) => {
+                    const key = decisionKeyOf(s);
+                    if (key) onOpenDecision(key.source, key.documentId, quotes.get(s.ref) ?? []);
+                  },
+                }
+              : {})}
             activeRef={activeRef}
             focusTick={focusTick}
             onClose={() => setPanelOpen(false)}

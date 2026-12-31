@@ -53,6 +53,12 @@ export function citationWarnings(citations: readonly CitationItem[]): Map<string
   return out;
 }
 
+/** ISO gün (`YYYY-AA-GG`) → `GG.AA.YYYY`; geçersizse null. */
+export function isoToTr(iso: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : null;
+}
+
 /** Europe/Istanbul bugünü (ISO), künye çıkarıcının ileri tarih denetimi için. */
 export function istanbulToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {

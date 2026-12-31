@@ -2,9 +2,9 @@
 // Kaynak paneli (kurumsal web kaynak panelinin sade hâli): yanıtta kullanılan karar ve mevzuat künyesi,
 // portal ve erişim tarihi, modelin okuduğu metin ve resmî portal bağlantısı.
 import type { SourceItem } from '@eda/contracts/stream';
-import { EmptyState, Icon, IconButton, SourceChip } from '@eda/ui';
+import { Button, EmptyState, Icon, IconButton, SourceChip } from '@eda/ui';
 import { useEffect, useRef } from 'react';
-import type { CitationCheck } from '../../lib/chat-types.ts';
+import { type CitationCheck, decisionKeyOf } from '../../lib/chat-types.ts';
 import { accessDateOf, chipLabel, portalName, safeHref } from '../../lib/sources.ts';
 
 function SourceCard({
@@ -12,11 +12,13 @@ function SourceCard({
   check,
   active,
   focusTick,
+  onRead,
 }: {
   source: SourceItem;
   check: CitationCheck | undefined;
   active: boolean;
   focusTick: number;
+  onRead?: (() => void) | undefined;
 }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -66,18 +68,25 @@ function SourceCard({
           Yalnız künye: metin okunmadı, resmî portalda açılabilir.
         </p>
       )}
-      {href && (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-          className="inline-flex items-center gap-1.5 self-start text-body-sm text-fg hover:text-primary focus-visible:focus-ring"
-        >
-          Resmî portalda aç
-          <Icon icon="action.external" size="sm" />
-        </a>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {onRead && decisionKeyOf(source) && (
+          <Button variant="outline" size="sm" leadingIcon="nav.decisions" onClick={onRead}>
+            Kararı oku
+          </Button>
+        )}
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+            className="inline-flex items-center gap-1.5 self-start text-body-sm text-fg hover:text-primary focus-visible:focus-ring"
+          >
+            Resmî portalda aç
+            <Icon icon="action.external" size="sm" />
+          </a>
+        )}
+      </div>
     </li>
   );
 }
@@ -88,12 +97,15 @@ export function SourcesPanel({
   activeRef,
   focusTick,
   onClose,
+  onReadDecision,
 }: {
   sources: readonly SourceItem[];
   statuses: ReadonlyMap<string, CitationCheck>;
   activeRef: string | null;
   focusTick: number;
   onClose?: () => void;
+  /** Karar kaynağında "Kararı oku": tam metin okuyucuda, alıntı vurgulu. */
+  onReadDecision?: (source: SourceItem) => void;
 }) {
   return (
     <aside
@@ -132,6 +144,7 @@ export function SourcesPanel({
                 check={statuses.get(s.ref)}
                 active={activeRef === s.ref}
                 focusTick={focusTick}
+                onRead={onReadDecision ? () => onReadDecision(s) : undefined}
               />
             ))}
           </ul>

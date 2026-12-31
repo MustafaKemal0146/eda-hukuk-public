@@ -346,7 +346,6 @@ function UdfSection({ api, open }: { api: Api; open: boolean }) {
       .then(setSt)
       .catch(() => setFailed(true));
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pencere her açıldığında durum yeniden okunur.
   useEffect(() => {
     if (open) refresh();
   }, [open]);

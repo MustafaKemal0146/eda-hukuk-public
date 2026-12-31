@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type ConversationListItem,
   createApi,
+  type DecisionSource,
   type DocumentListItem,
   type Durum,
   type LoadedDocument,
@@ -16,6 +17,8 @@ import { applyTheme, readTheme, type Theme } from '../lib/prefs.ts';
 import { ChatScreen, type FirstMessage } from './chat/chat-screen.tsx';
 import type { ComposerMode } from './chat/composer.tsx';
 import { Home } from './chat/home.tsx';
+import { ArchiveScreen } from './decisions/archive-screen.tsx';
+import { DecisionReader } from './decisions/decision-reader.tsx';
 import { DocumentScreen } from './document/document-screen.tsx';
 import { SettingsDialog } from './settings/settings-dialog.tsx';
 import { KeySetup } from './setup/key-setup.tsx';
@@ -28,9 +31,25 @@ type Open =
   | { kind: 'chat'; id: string; messages: EdaUIMessage[]; first: FirstMessage | null }
   | { kind: 'doc-loading'; id: string }
   | { kind: 'doc-missing'; id: string }
-  | { kind: 'doc'; id: string; doc: LoadedDocument };
+  | { kind: 'doc'; id: string; doc: LoadedDocument }
+  | { kind: 'archive'; id: 'kararlar' }
+  | {
+      kind: 'decision';
+      id: string;
+      source: DecisionSource;
+      documentId: string;
+      /** Sohbetten açıldıysa yanıtın bu karara atfettiği alıntılar (okuyucuda vurgulanır). */
+      quotes: readonly string[];
+    };
 
-type Route = { kind: 'chat' | 'doc'; id: string } | null;
+type Route =
+  | { kind: 'chat' | 'doc'; id: string }
+  | { kind: 'archive' }
+  | { kind: 'decision'; source: DecisionSource; documentId: string }
+  | null;
+
+const DECISION_SOURCES: readonly DecisionSource[] = ['bedesten', 'anayasa', 'uyusmazlik'];
+const DOCUMENT_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -42,15 +61,38 @@ export function conversationIdFromUrl(search: string): string | null {
 /** Adres çubuğundaki ekran: `?dilekce=` önce bakılır; geçersiz kimlik yok sayılır. */
 export function routeFromUrl(search: string): Route {
   const params = new URLSearchParams(search);
+  const karar = params.get('karar');
+  if (karar !== null) {
+    const slash = karar.indexOf('/');
+    const source = karar.slice(0, slash) as DecisionSource;
+    const documentId = karar.slice(slash + 1);
+    if (slash > 0 && DECISION_SOURCES.includes(source) && DOCUMENT_ID.test(documentId)) {
+      return { kind: 'decision', source, documentId };
+    }
+  }
+  if (params.has('kararlar')) return { kind: 'archive' };
   const doc = params.get('dilekce');
   if (doc !== null && UUID.test(doc)) return { kind: 'doc', id: doc };
   const chat = conversationIdFromUrl(search);
   return chat === null ? null : { kind: 'chat', id: chat };
 }
 
+function urlOf(route: Route): string {
+  if (route === null) return '/';
+  switch (route.kind) {
+    case 'doc':
+      return `/?dilekce=${route.id}`;
+    case 'chat':
+      return `/?sohbet=${route.id}`;
+    case 'archive':
+      return '/?kararlar';
+    case 'decision':
+      return `/?karar=${route.source}/${encodeURIComponent(route.documentId)}`;
+  }
+}
+
 function setUrl(route: Route, replace = false) {
-  const url =
-    route === null ? '/' : route.kind === 'doc' ? `/?dilekce=${route.id}` : `/?sohbet=${route.id}`;
+  const url = urlOf(route);
   if (window.location.pathname + window.location.search === url) return;
   if (replace) window.history.replaceState(null, '', url);
   else window.history.pushState(null, '', url);
@@ -115,6 +157,31 @@ export function App() {
     [api],
   );
 
+  const openArchive = useCallback((opts: { replace?: boolean } = {}) => {
+    setNavOpen(false);
+    setUrl({ kind: 'archive' }, opts.replace);
+    setOpen({ kind: 'archive', id: 'kararlar' });
+  }, []);
+
+  const openDecision = useCallback(
+    (
+      source: DecisionSource,
+      documentId: string,
+      opts: { replace?: boolean; quotes?: readonly string[] } = {},
+    ) => {
+      setNavOpen(false);
+      setUrl({ kind: 'decision', source, documentId }, opts.replace);
+      setOpen({
+        kind: 'decision',
+        id: `${source}:${documentId}`,
+        source,
+        documentId,
+        quotes: opts.quotes ?? [],
+      });
+    },
+    [],
+  );
+
   const openConversation = useCallback(
     (id: string | null, opts: { replace?: boolean } = {}) => {
       setNavOpen(false);
@@ -147,12 +214,23 @@ export function App() {
     const go = () => {
       const route = routeFromUrl(window.location.search);
       if (route?.kind === 'doc') openDocument(route.id, { replace: true });
-      else openConversation(route?.id ?? null, { replace: true });
+      else if (route?.kind === 'archive') openArchive({ replace: true });
+      else if (route?.kind === 'decision') {
+        openDecision(route.source, route.documentId, { replace: true });
+      } else openConversation(route?.id ?? null, { replace: true });
     };
     go();
     window.addEventListener('popstate', go);
     return () => window.removeEventListener('popstate', go);
-  }, [ready, refreshList, refreshDocuments, openConversation, openDocument]);
+  }, [
+    ready,
+    refreshList,
+    refreshDocuments,
+    openConversation,
+    openDocument,
+    openArchive,
+    openDecision,
+  ]);
 
   // Ctrl/⌘ + Shift + O: yeni sohbet.
   useEffect(() => {
@@ -231,14 +309,19 @@ export function App() {
   }
 
   const isDoc = open.kind === 'doc' || open.kind === 'doc-loading' || open.kind === 'doc-missing';
-  const activeId = open.kind === 'home' || isDoc ? null : open.id;
+  const isDecision = open.kind === 'archive' || open.kind === 'decision';
+  const activeId = open.kind === 'home' || isDoc || isDecision ? null : open.id;
   const activeDocumentId = isDoc ? open.id : null;
   const title =
     open.kind === 'home'
       ? 'Yeni sohbet'
-      : isDoc
-        ? (documents?.find((d) => d.id === open.id)?.baslik ?? 'Dilekçe')
-        : (items?.find((c) => c.id === open.id)?.title ?? 'Sohbet');
+      : isDecision
+        ? open.kind === 'archive'
+          ? 'Kararlarım'
+          : 'Karar'
+        : isDoc
+          ? (documents?.find((d) => d.id === open.id)?.baslik ?? 'Dilekçe')
+          : (items?.find((c) => c.id === open.id)?.title ?? 'Sohbet');
   const sidebar = (
     <Sidebar
       items={items}
@@ -257,6 +340,8 @@ export function App() {
       onNewDocument={() => void newDocument()}
       onOpenDocument={(id) => openDocument(id)}
       onDeleteDocument={removeDocument}
+      archiveActive={isDecision}
+      onOpenArchive={() => openArchive()}
     />
   );
 
@@ -321,6 +406,9 @@ export function App() {
                 onModeChange={setMode}
                 onTurnFinished={refreshList}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onOpenDecision={(source, documentId, quotes) =>
+                  openDecision(source, documentId, { quotes })
+                }
                 onToDocument={(markdown) => {
                   // Dilekçe adı sohbetin adından; sohbet henüz adsızsa sunucu metnin ilk satırını alır.
                   const chatTitle = items?.find((c) => c.id === open.id)?.title;
@@ -347,6 +435,23 @@ export function App() {
                   Bu dilekçe silinmiş olabilir.
                 </Alert>
               </div>
+            )}
+            {open.kind === 'archive' && (
+              <ArchiveScreen api={api} onOpen={(source, id) => openDecision(source, id)} />
+            )}
+            {open.kind === 'decision' && (
+              <DecisionReader
+                key={open.id}
+                api={api}
+                source={open.source}
+                documentId={open.documentId}
+                quotes={open.quotes}
+                onBack={() => {
+                  if (window.history.length > 1) window.history.back();
+                  else openArchive();
+                }}
+                onDeleted={() => openArchive({ replace: true })}
+              />
             )}
             {open.kind === 'doc' && (
               <DocumentScreen

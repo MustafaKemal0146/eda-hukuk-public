@@ -15,11 +15,14 @@ import {
   copyOptions,
   turnErrorOf,
 } from '../src/features/chat/chat-screen.tsx';
+import { decisionParagraphs, locateQuotes } from '../src/features/decisions/decision-reader.tsx';
 import {
   conversationSources,
   conversationStatuses,
+  decisionKeyOf,
   type EdaUIMessage,
   maskedCountOf,
+  quotesByRef,
   splitMessageText,
 } from '../src/lib/chat-types.ts';
 import { greetingFor } from '../src/lib/greeting.ts';
@@ -312,5 +315,86 @@ describe('copyOptions: dilekçeye aktarılan yanıt kendi uyarılarını taşır
       status: 'out_of_context',
       reason: 'quote_mismatch',
     });
+  });
+});
+
+describe('karar arşivi ve okuyucu', () => {
+  it('adres: ?kararlar ve ?karar=kaynak/kimlik; geçersizi yok sayılır', () => {
+    expect(routeFromUrl('?kararlar')).toEqual({ kind: 'archive' });
+    expect(routeFromUrl('?karar=bedesten/1000001')).toEqual({
+      kind: 'decision',
+      source: 'bedesten',
+      documentId: '1000001',
+    });
+    expect(routeFromUrl('?karar=baska/1')).toBeNull();
+    expect(routeFromUrl('?karar=bedesten/..%2Fx')).toBeNull();
+    expect(routeFromUrl('?karar=bedesten')).toBeNull();
+  });
+
+  it('yanıtın kaynağa atfettiği alıntılar toplanır; karar kimliği kaynaktan okunur', () => {
+    const m = {
+      id: 'a',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'text',
+          text: 'Kararda "kiralananın tesliminden sonra verilmesi gerekir" denmiştir [K1]. Ayrıca [K2].',
+        },
+      ],
+    } as unknown as EdaUIMessage;
+    expect([...quotesByRef([m])]).toEqual([
+      ['K1', ['kiralananın tesliminden sonra verilmesi gerekir']],
+    ]);
+    const src = {
+      ref: 'K1',
+      kind: 'decision',
+      sourceId: 'bedesten:1000001',
+      shortKunye: 'Y. 3. HD',
+      title: 't',
+      origin: 'live',
+      retrievedAt: '2026-12-31',
+      relevance: 'high',
+    } as SourceItem;
+    expect(decisionKeyOf(src)).toEqual({ source: 'bedesten', documentId: '1000001' });
+    expect(decisionKeyOf({ ...src, kind: 'legislation' } as SourceItem)).toBeNull();
+    expect(decisionKeyOf({ ...src, sourceId: 'baska:1' })).toBeNull();
+  });
+
+  it('okuyucu: paragraflar, bulunan alıntının paragrafı, bulunamayan alıntı', () => {
+    const karar = {
+      source: 'bedesten' as const,
+      document_id: '1',
+      court: 'Yargıtay',
+      chamber: null,
+      esas_no: null,
+      karar_no: null,
+      decision_date: null,
+      title: 't',
+      url: 'https://mevzuat.adalet.gov.tr/ictihat/1',
+      text_status: 'ok' as const,
+      sections: [
+        { no: 1, role: 'kunye', markdown: 'T.C. YARGITAY' },
+        {
+          no: 2,
+          role: 'gerekce',
+          markdown: 'Birinci paragraf.\n\nTaahhüt kiralananın tesliminden sonra verilmelidir.',
+        },
+      ],
+    };
+    const paras = decisionParagraphs(karar);
+    expect(paras).toEqual([
+      'T.C. YARGITAY',
+      'Birinci paragraf.',
+      'Taahhüt kiralananın tesliminden sonra verilmelidir.',
+    ]);
+    expect(
+      locateQuotes(
+        ['kiralananın tesliminden sonra', 'tahliye her durumda geçersizdir', 'kısa'],
+        paras,
+      ),
+    ).toEqual([
+      { quote: 'kiralananın tesliminden sonra', paragraphs: [2], found: true },
+      { quote: 'tahliye her durumda geçersizdir', paragraphs: [], found: false },
+    ]);
   });
 });

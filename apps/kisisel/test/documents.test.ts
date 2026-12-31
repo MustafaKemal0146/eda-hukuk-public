@@ -4,6 +4,7 @@ import { createLogger } from '@eda/observability/logger';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
+import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { cleanTitle, DEFAULT_TITLE, DocumentStore, titleFromMarkdown } from '../src/documents.ts';
@@ -47,6 +48,7 @@ function setup() {
     files,
     documents,
     backup,
+    archive: new DecisionArchive(store),
     udf: {
       status: async () => ({ durum: 'python_yok', bulunan: null }),
       setup: async () => ({ durum: 'python_yok', bulunan: null }),
@@ -274,10 +276,11 @@ describe('arayüz istemcisi ile sunucu sözleşmesi', () => {
 });
 
 describe('veri dosyası göçü', () => {
-  it('sürüm 3: dilekçe tablosu var', () => {
+  it('sürüm 4: dilekçe ve karar arşivi tabloları var', () => {
     const store = Store.open(':memory:');
     const v = store.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    expect(v.user_version).toBe(3);
+    expect(v.user_version).toBe(4);
+    expect(new DecisionArchive(store).count()).toBe(0);
     const docs = new DocumentStore(store);
     expect(docs.list()).toEqual([]);
   });

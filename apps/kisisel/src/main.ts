@@ -10,6 +10,7 @@ import { createLogger } from '@eda/observability/logger';
 import { serve } from '@hono/node-server';
 import pkg from '../package.json' with { type: 'json' };
 import { ACTOR, createKisiselApp } from './app.ts';
+import { archivingBackend, DecisionArchive } from './archive.ts';
 import { Backup } from './backup.ts';
 import { HOST, loadConfig } from './config/index.ts';
 import { createChatDeps, createResearch, inProcessMcp, sourceBackend } from './deps.ts';
@@ -36,11 +37,13 @@ const files = new FileStore(store);
 const documents = new DocumentStore(store);
 const backup = new Backup(store, config.dataDir);
 const mcp = inProcessMcp(logger);
+const archive = new DecisionArchive(store);
+const backend = archivingBackend(sourceBackend(mcp), archive);
 const chat = createChatDeps({
   store,
   settings,
   logger,
-  backend: sourceBackend(mcp),
+  backend,
   attachments: files,
   uuid,
 });
@@ -89,6 +92,7 @@ function runApp(): void {
     files,
     documents,
     backup,
+    archive,
     udf: new PythonUdfEngine({ dataDir: config.dataDir, ...config.udf, logger }),
 
     ocr,

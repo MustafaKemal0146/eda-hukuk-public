@@ -7,6 +7,7 @@
 // yerel bir istemcidendir (curl, MCP istemcisi). Arayüz aynı süreçten statik dosya olarak sunulur.
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { SourceError } from '@eda/ai';
 import { type ChatDeps, runTurn, stopTurn } from '@eda/assistant/chat/turn';
 import { AppError, fieldIssueOf, httpStatusOf, toEnvelope } from '@eda/contracts/errors';
 import { ChatStopRequest, ChatTurnRequest } from '@eda/contracts/stream';
@@ -15,6 +16,13 @@ import type { EdaLogger } from '@eda/observability/logger';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import {
+  DECISION_SOURCES,
+  type DecisionArchive,
+  type DecisionKey,
+  DOCUMENT_ID,
+  SEARCH_PAGE_SIZE,
+} from './archive.ts';
 import { BACKUP_MIME, type Backup, MAX_BACKUP_BYTES, RestoreError } from './backup.ts';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
 import { type DocumentStore, MAX_TITLE_CHARS } from './documents.ts';
@@ -58,6 +66,8 @@ export interface KisiselAppDeps {
   readonly files: FileStore;
   readonly documents: DocumentStore;
   readonly backup: Backup;
+  /** Okunan kararların yerel arşivi (tam metin, internetsiz arama). */
+  readonly archive: DecisionArchive;
   /** UYAP (UDF) çıktısı (Python belge motoru; isteğe bağlı). */
   readonly udf: UdfEngine;
   readonly now?: () => Date;
@@ -421,6 +431,52 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       'Content-Disposition': contentDisposition(r.title, 'docx'),
       'Cache-Control': 'no-store',
     });
+  });
+
+  // ---- Karar arşivi: okunan kararlar yerelde; arama internetsiz. Arşivde olmayan karar açılırsa bir kez
+  // resmî portaldan getirilip arşive yazılır (sohbetin kaynak arka ucu arşivle sarılıdır).
+  const decisionKey = (c: Context): DecisionKey => {
+    const source = c.req.param('kaynak') as DecisionKey['source'];
+    const documentId = c.req.param('id') ?? '';
+    if (!DECISION_SOURCES.includes(source) || !DOCUMENT_ID.test(documentId)) {
+      throw new AppError('SOURCE_DOCUMENT_NOT_FOUND', { meta: { source: String(source) } });
+    }
+    return { source, documentId };
+  };
+  app.get('/api/kararlar', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const q = c.req.query('q') ?? '';
+    const page = Number(c.req.query('sayfa') ?? '1');
+    const r = deps.archive.search(q, Number.isFinite(page) ? page : 1);
+    return c.json({ toplam: r.total, sayfaBoyu: SEARCH_PAGE_SIZE, items: r.items });
+  });
+  app.get('/api/kararlar/:kaynak/:id', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const key = decisionKey(c);
+    const archived = deps.archive.get(key);
+    if (archived) return c.json({ karar: archived, arsivde: true });
+    try {
+      const doc = await deps.chat.backend.getDecision(
+        key.source,
+        key.documentId,
+        null,
+        c.req.raw.signal,
+      );
+      // Sohbetin arka ucu zaten arşive yazar; yine de açıkça yazılır (tekrarı zararsızdır).
+      return c.json({ karar: doc, arsivde: deps.archive.put(doc) });
+    } catch (err) {
+      if (err instanceof SourceError)
+        throw new AppError(err.code, { meta: { source: key.source } });
+      throw err;
+    }
+  });
+  app.delete('/api/kararlar/:kaynak/:id', (c) => {
+    if (!deps.archive.delete(decisionKey(c))) {
+      throw new AppError('SOURCE_DOCUMENT_NOT_FOUND', {
+        meta: { source: c.req.param('kaynak') ?? '' },
+      });
+    }
+    return c.body(null, 204);
   });
 
   // ---- UYAP (UDF) çıktısı
