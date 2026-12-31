@@ -80,7 +80,7 @@ export class LiveQuota {
   readonly #hits: number[] = [];
   readonly #perMin: number;
 
-  constructor(perMin = CONFIG_DEFAULTS['sources.userLivePerMin']) {
+  constructor(perMin: number = CONFIG_DEFAULTS['sources.userLivePerMin']) {
     this.#perMin = perMin;
   }
 

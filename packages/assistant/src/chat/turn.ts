@@ -21,6 +21,7 @@ import {
   type SourceBackend,
   type SourceRecord,
   type ToolContext,
+  type TurnLiveLimits,
   turnFrame,
 } from '@eda/ai';
 import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
@@ -84,6 +85,11 @@ export type ChatDeps = {
    * araçlarını görür; sistem istemi ve belge niyeti satırları buna göre (araç anmadan) kurulur.
    */
   profile?: ChatProfile;
+  /**
+   * Turdaki canlı arama/getirme hakkı; verilmezse kurumsal varsayılan. Resmî portala giden istek hızı
+   * bundan bağımsız olarak yargi-mcp kaynak kovasıyla sınırlıdır (site sınırı korunur).
+   */
+  liveLimits?: TurnLiveLimits;
   uuid: () => string;
 };
 
@@ -574,7 +580,7 @@ export async function runTurn(
         const ctx: ToolContext = {
           backend: deps.backend,
           refs: conv.refs,
-          budget: newTurnBudget(),
+          budget: newTurnBudget(deps.liveLimits),
           turnRefs,
           today: new Date().toISOString().slice(0, 10),
           scope: { sources: req.scope.sources, courtTypes: req.scope.courtTypes },

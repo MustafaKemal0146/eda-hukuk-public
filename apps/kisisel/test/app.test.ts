@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SourceBackend } from '@eda/ai';
+import { LiveQuota } from '@eda/assistant/research/search-store';
+import { CONFIG_DEFAULTS } from '@eda/contracts/config/defaults';
 import { createLogger } from '@eda/observability/logger';
 import { strToU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,7 +15,7 @@ import { createKisiselApp } from '../src/app.ts';
 import { Backup } from '../src/backup.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
-import { createChatDeps, inProcessMcp } from '../src/deps.ts';
+import { createChatDeps, inProcessMcp, PERSONAL_LIMITS } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
 import { type KeyVerifier, Settings } from '../src/settings.ts';
@@ -551,5 +553,30 @@ describe('ekler', () => {
     });
     now += 2 * 86_400_000;
     expect(files.pruneUnbound()).toBe(1);
+  });
+});
+
+describe('kişisel sınırlar (tek kullanıcı)', () => {
+  it('sohbet turu ve arama kotası kurumsaldan geniş; resmî portal kovası değişmedi', () => {
+    expect(PERSONAL_LIMITS.turn.liveSearches).toBeGreaterThan(
+      CONFIG_DEFAULTS['sources.turnMaxLiveSearches'],
+    );
+    expect(PERSONAL_LIMITS.turn.liveFetches).toBeGreaterThan(
+      CONFIG_DEFAULTS['sources.turnMaxLiveFetches'],
+    );
+    expect(PERSONAL_LIMITS.livePerMin).toBeGreaterThan(CONFIG_DEFAULTS['sources.userLivePerMin']);
+    // Site koruması: Bedesten kovası 3,5 sn'de bir istek; kişisel kota kovanın dakikalık kapasitesini aşmaz.
+    const interval = CONFIG_DEFAULTS['sources.bedesten.tokenIntervalMs'];
+    expect(interval).toBe(3500);
+    expect(PERSONAL_LIMITS.livePerMin).toBeLessThanOrEqual(Math.floor(60_000 / interval));
+    expect(setup().chat.liveLimits).toEqual(PERSONAL_LIMITS.turn);
+  });
+
+  it('Karar Arşivi kotası: dakikada 10 canlı arama, 11. bekletilir', () => {
+    const quota = new LiveQuota(PERSONAL_LIMITS.livePerMin);
+    let ok = 0;
+    for (let i = 0; i < 11; i += 1) if (quota.take(1_000 + i).ok) ok += 1;
+    expect(ok).toBe(10);
+    expect(quota.take(61_001).ok).toBe(true);
   });
 });

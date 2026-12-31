@@ -16,6 +16,7 @@ import type { ChatAttachments, McpClientProvider } from '@eda/assistant/chat/por
 import type { ChatDeps } from '@eda/assistant/chat/turn';
 import { KunyeChecker } from '@eda/assistant/kunye';
 import { buildResearchDeps, type ResearchDeps } from '@eda/assistant/research';
+import { LiveQuota } from '@eda/assistant/research/search-store';
 import { createMcpLiveSource } from '@eda/assistant/research/sources';
 import { AI_CATALOG_SEED } from '@eda/db/ai-catalog';
 import type { EdaLogger } from '@eda/observability/logger';
@@ -67,13 +68,29 @@ export function sourceBackend(mcp: McpClientProvider): SourceBackend {
   };
 }
 
+/**
+ * Tek kullanıcılı kurulumun sınırları. Kurumsal sürümün sıkı değerleri (dakikada 3 arama, turda 1
+ * arama ve 2 getirme) büro içinde adil paylaşım içindir; kişiselde paylaşılan kimse yok. Resmî portala
+ * giden isteklerin hızı bunlardan bağımsız olarak yargi-mcp kaynak kovasıyla sınırlıdır (Bedesten için
+ * 3,5 sn'de bir istek, aynı anda en çok 2; 429 gelince bekleme) ve DEĞİŞMEDİ: site sınırı korunur.
+ */
+export const PERSONAL_LIMITS = {
+  /** Karar Arşivi ekranı ve MCP `karar_ara`: dakikada canlı arama (kova dakikada ~17'ye izin verir). */
+  livePerMin: 10,
+  /** Bir sohbet turunda modelin canlı arama ve karar/madde getirme hakkı. */
+  turn: { liveSearches: 2, liveFetches: 4 },
+} as const;
+
 /** Karar Arşivi, Mevzuat ve Künye Kontrolü (MCP araçları bunları kullanır); kaynak aynı yargi-mcp. */
 export function createResearch(
   mcp: McpClientProvider,
   uuid: () => string,
 ): { research: ResearchDeps; kunye: KunyeChecker } {
   return {
-    research: buildResearchDeps(createMcpLiveSource(mcp), { uuid }),
+    research: buildResearchDeps(createMcpLiveSource(mcp), {
+      uuid,
+      quota: new LiveQuota(PERSONAL_LIMITS.livePerMin),
+    }),
     kunye: new KunyeChecker(mcp),
   };
 }
@@ -110,6 +127,7 @@ export function createChatDeps(s: ChatSetup): ChatDeps {
     allowScenarioPrefix: mock,
     // Kişisel kurulum: yalnız karar ve mevzuat araçları; istem süre/belge aracı anmaz.
     profile: 'personal',
+    liveLimits: PERSONAL_LIMITS.turn,
     // Anahtar her turda ayardan okunur: değiştirildiğinde yeniden başlatma gerekmez.
     resolveApiKey: async () => {
       const apiKey = s.settings.apiKey();

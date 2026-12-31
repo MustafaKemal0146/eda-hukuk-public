@@ -174,11 +174,22 @@ export function buildToolSet(
   return set;
 }
 
-export function newTurnBudget(): ToolContext['budget'] {
+/** Bir turdaki canlı kaynak hakkı (model araç çağrıları). Kaynak kovası bundan bağımsız işler. */
+export type TurnLiveLimits = { liveSearches: number; liveFetches: number };
+
+/** Kurumsal varsayılan: büro içindeki kullanıcılar arasında adil paylaşım için sıkı. */
+export const DEFAULT_TURN_LIVE_LIMITS: TurnLiveLimits = {
+  liveSearches: CONFIG_DEFAULTS['sources.turnMaxLiveSearches'],
+  liveFetches: CONFIG_DEFAULTS['sources.turnMaxLiveFetches'],
+};
+
+export function newTurnBudget(
+  limits: TurnLiveLimits = DEFAULT_TURN_LIVE_LIMITS,
+): ToolContext['budget'] {
   return {
     calls: CONFIG_DEFAULTS['chat.maxToolCallsPerTurn'],
-    liveSearches: CONFIG_DEFAULTS['sources.turnMaxLiveSearches'],
-    liveFetches: CONFIG_DEFAULTS['sources.turnMaxLiveFetches'],
+    liveSearches: limits.liveSearches,
+    liveFetches: limits.liveFetches,
     resultTokens: CONFIG_DEFAULTS['tools.turnResultMaxTokens'],
   };
 }
