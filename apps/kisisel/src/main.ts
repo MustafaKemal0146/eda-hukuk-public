@@ -5,6 +5,7 @@
 //   node src/main.ts --mcp    yalnız MCP, stdio üzerinden (Claude Desktop / Claude Code `command` ile)
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { isSea as isSeaBuild } from 'node:sea';
 import { fileURLToPath } from 'node:url';
 import { createLogger } from '@eda/observability/logger';
 import { serve } from '@hono/node-server';
@@ -20,6 +21,7 @@ import { createOcr } from './extract/ocr.ts';
 import { FileStore } from './files.ts';
 import { createEdaMcpHandler, serveEdaStdio } from './mcp/server.ts';
 import type { McpToolDeps } from './mcp/tools.ts';
+import { packagedRuntime } from './runtime.ts';
 import { anthropicKeyVerifier, Settings } from './settings.ts';
 import { SqliteChatPersistence, Store } from './store.ts';
 import { PythonUdfEngine } from './udf/python-engine.ts';
@@ -60,7 +62,11 @@ const toolDeps: McpToolDeps = {
   now: () => new Date(),
 };
 const onerror = (err: Error) => logger.warn({ event: 'mcp.error', errorType: err.name });
-const mainPath = fileURLToPath(import.meta.url);
+// Tek dosya pakette (Node SEA) yürütülebilirin kendisi MCP stdio komutudur; kaynaktan çalışırken node + betik.
+const stdioCommand = (): { command: string; args: string[] } =>
+  isSeaBuild()
+    ? { command: process.execPath, args: ['--mcp'] }
+    : { command: process.execPath, args: [fileURLToPath(import.meta.url), '--mcp'] };
 
 if (stdioMode) {
   const handle = serveEdaStdio(toolDeps, { version: pkg.version, onerror });
@@ -82,8 +88,14 @@ function runApp(): void {
   files.pruneUnbound();
   new SqliteChatPersistence(store).pruneEmpty();
   backup.cleanup();
-  const ocr = createOcr({ dataDir: config.dataDir, logger });
-  const uiDir = fileURLToPath(new URL('../ui/out/', import.meta.url));
+  // Paketlenmiş sürümde arayüz, UDF betikleri ve OCR çekirdeği gömülü yükten açılır.
+  const packaged = packagedRuntime(config.dataDir, pkg.version);
+  const ocr = createOcr({
+    dataDir: config.dataDir,
+    logger,
+    ...(packaged ? { loadTesseract: packaged.loadTesseract } : {}),
+  });
+  const uiDir = packaged?.uiDir ?? fileURLToPath(new URL('../ui/out/', import.meta.url));
   const app = createKisiselApp({
     port: config.port,
     chat,
@@ -97,12 +109,17 @@ function runApp(): void {
     backup,
     archive,
     cases,
-    udf: new PythonUdfEngine({ dataDir: config.dataDir, ...config.udf, logger }),
+    udf: new PythonUdfEngine({
+      dataDir: config.dataDir,
+      ...config.udf,
+      ...(packaged ? packaged.udf : {}),
+      logger,
+    }),
 
     ocr,
     mcp: {
       handler: createEdaMcpHandler(toolDeps, { version: pkg.version, onerror }),
-      stdio: { command: process.execPath, args: [mainPath, '--mcp'] },
+      stdio: stdioCommand(),
     },
     uiDir: existsSync(uiDir) ? uiDir : null,
     uuid,

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EdaLogger } from '@eda/observability/logger';
-import { createWorker, type Worker } from 'tesseract.js';
+import type { Worker } from 'tesseract.js';
 import { ExtractError, type OcrPort } from './index.ts';
 
 export const TESSDATA_BASE = 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0';
@@ -65,6 +65,11 @@ export function createOcr(opts: {
   dataDir: string;
   logger: EdaLogger;
   fetch?: typeof fetch;
+  /**
+   * tesseract.js yükleyicisi. Varsayılan paket çözümlemesi; tek dosya pakette yükteki kopyadan yüklenir
+   * (`runtime.ts`). Modül ilk resimde yüklenir: OCR kullanılmayan açılışta wasm çekirdeği belleğe girmez.
+   */
+  loadTesseract?: () => Promise<Pick<typeof import('tesseract.js'), 'createWorker'>>;
 }): OcrPort & { close(): Promise<void> } {
   const dir = join(opts.dataDir, 'tessdata');
   let worker: Promise<Worker> | null = null;
@@ -72,11 +77,17 @@ export function createOcr(opts: {
 
   const start = async (): Promise<Worker> => {
     await ensureTessdata(dir, opts.fetch);
+    const { createWorker } = await (opts.loadTesseract ?? (() => import('tesseract.js')))();
     return createWorker(['tur', 'eng'], 1, {
       langPath: dir,
       gzip: false,
       // Dil verisini önbelleğe (çalışma klasörüne) yeniden yazma.
       cacheMethod: 'none',
+      // İşçi hatası yalnız o isteği reddeder; işleyici verilmezse tesseract.js hatayı
+      // ileti dinleyicisinden fırlatır ve tüm uygulama kapanır.
+      errorHandler: () => {
+        opts.logger.warn({ event: 'ocr.worker_error' });
+      },
     });
   };
 

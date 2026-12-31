@@ -54,6 +54,8 @@ catalog:
   pg: 8.23.1
   pino: 10.4.0
   playwright: 1.64.0
+  # Kişisel uygulama tek dosya paketi (Node SEA): blob'u Node yürütülebilirine gömer (nodejs/postject).
+  postject: 1.0.0-alpha.6
   "@playwright/test": 1.64.0
   "@react-email/render": 2.1.0
   "@simplewebauthn/server": 13.3.3

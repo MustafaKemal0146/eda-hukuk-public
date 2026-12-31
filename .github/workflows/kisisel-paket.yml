@@ -1,0 +1,78 @@
+# Kişisel uygulama tek dosya paketleri (Node SEA): Windows, macOS ve Linux dosyaları kendi işletim
+# sistemlerinde üretilir, gerçek süreç olarak denenir (arayüz, PDF, OCR, Word, UYAP/UDF, MCP stdio) ve iş
+# çıktısı (artifact) olarak saklanır. Sürüm (release) yayımlamaz; yayım ayrı ve elle yapılır.
+name: Kişisel paket
+
+on:
+  workflow_dispatch:
+  # Kişisel uygulama dalında paketi etkileyen her gönderimde (elle tetikleme yalnız varsayılan daldaki
+  # iş akışları için çalışır; dal üzerindeki yeni iş akışı gönderimle tetiklenir).
+  push:
+    branches: [kisisel-uygulama]
+    paths:
+      - apps/kisisel/**
+      - packages/**
+      - services/yargi-mcp/src/**
+      - services/doc-engine/src/**
+      - pnpm-lock.yaml
+      - .github/workflows/kisisel-paket.yml
+
+concurrency:
+  group: kisisel-paket-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    name: Paket (${{ matrix.ad }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            ad: linux-x64
+          - os: windows-latest
+            ad: windows-x64
+          - os: macos-latest
+            ad: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: pnpm (packageManager sürümü)
+        run: corepack enable && corepack install
+      - name: Bağımlılıklar
+        run: pnpm install --frozen-lockfile
+      - name: Arayüz derlemesi (statik)
+        run: pnpm --filter @eda/kisisel-ui build
+      - name: Tek dosya paket
+        run: pnpm --filter @eda/kisisel paketle
+      # Paket yalnız UYAP çıktısı için Python 3.14 ister (Word için gerekmez); burada o yol da denenir.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Paket duman testi (gerçek süreç)
+        working-directory: apps/kisisel
+        run: node scripts/paket-dene.ts --ocr --udf
+      - name: Dosya adı
+        shell: bash
+        run: |
+          cd apps/kisisel/dist
+          ext=""; [ "${{ runner.os }}" = "Windows" ] && ext=".exe"
+          mv "eda-hukuk${ext}" "eda-hukuk-${{ matrix.ad }}${ext}"
+          sum=$(cut -d' ' -f1 "eda-hukuk${ext}.sha256")
+          echo "${sum}  eda-hukuk-${{ matrix.ad }}${ext}" > "eda-hukuk-${{ matrix.ad }}${ext}.sha256"
+          rm "eda-hukuk${ext}.sha256"
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eda-hukuk-${{ matrix.ad }}
+          path: |
+            apps/kisisel/dist/eda-hukuk-${{ matrix.ad }}*
+          retention-days: 14
+          if-no-files-found: error
