@@ -1,6 +1,7 @@
 # Kişisel uygulama tek dosya paketleri (Node SEA): Windows, macOS ve Linux dosyaları kendi işletim
 # sistemlerinde üretilir, gerçek süreç olarak denenir (arayüz, PDF, OCR, Word, UYAP/UDF, MCP stdio) ve iş
-# çıktısı (artifact) olarak saklanır. Sürüm (release) yayımlamaz; yayım ayrı ve elle yapılır.
+# çıktısı (artifact) olarak saklanır. `v*` etiketi gönderilince üç dosya özetleriyle GitHub sürümüne
+# eklenir (notlar apps/kisisel/surum-notlari/<etiket>.md); etiket yalnız sahibinin onayıyla gönderilir.
 name: Kişisel paket
 
 on:
@@ -8,6 +9,8 @@ on:
   # Kişisel uygulama dalında paketi etkileyen her gönderimde (elle tetikleme yalnız varsayılan daldaki
   # iş akışları için çalışır; dal üzerindeki yeni iş akışı gönderimle tetiklenir).
   push:
+    # Etiket gönderiminde yol süzgeci uygulanmaz (GitHub); etiket her zaman paketler ve yayımlar.
+    tags: ['v*']
     branches: [kisisel-uygulama]
     paths:
       - apps/kisisel/**
@@ -76,3 +79,37 @@ jobs:
             apps/kisisel/dist/eda-hukuk-${{ matrix.ad }}*
           retention-days: 14
           if-no-files-found: error
+
+  surum:
+    name: GitHub sürümü
+    needs: paket
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Etiket ve paket sürümü aynı mı
+        run: |
+          want="v$(node -p "require('./apps/kisisel/package.json').version")"
+          [ "$want" = "$GITHUB_REF_NAME" ] || { echo "Etiket $GITHUB_REF_NAME, paket $want"; exit 1; }
+          test -f "apps/kisisel/surum-notlari/${GITHUB_REF_NAME}.md"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dosyalar
+          pattern: eda-hukuk-*
+          merge-multiple: true
+      - name: Özetleri doğrula ve sürümü oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dosyalar
+          sha256sum -c ./*.sha256
+          cat ./*.sha256 > SHA256SUMS.txt
+          ls -la
+          gh release create "$GITHUB_REF_NAME" ./eda-hukuk-* SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "E.D.A Hukuk Kişisel ${GITHUB_REF_NAME}" \
+            --notes-file "../apps/kisisel/surum-notlari/${GITHUB_REF_NAME}.md" \
+            --verify-tag
