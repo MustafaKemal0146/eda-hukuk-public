@@ -10,8 +10,17 @@ import { Alert, Button, Input } from '@eda/ui';
 import type { JSONContent } from '@tiptap/core';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Api, ApiError, type DocJson, type LoadedDocument, wordUrl } from '../../lib/api.ts';
+import {
+  type Api,
+  ApiError,
+  type DocJson,
+  type LoadedDocument,
+  type PrecheckResult,
+  wordUrl,
+} from '../../lib/api.ts';
 import { EMPTY_FORMAT, FormatToolbar, formatStateOf, sameFormat } from './format-toolbar.tsx';
+import { PrecheckClean, PrecheckPanel } from './precheck-panel.tsx';
+import { revealText } from './reveal.ts';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict' | 'invalid';
 
@@ -190,7 +199,7 @@ export function DocumentScreen({
     }
   };
 
-  const download = async () => {
+  const downloadWord = async () => {
     await flush();
     const a = document.createElement('a');
     a.href = wordUrl(initial.id);
@@ -198,6 +207,41 @@ export function DocumentScreen({
     document.body.append(a);
     a.click();
     a.remove();
+  };
+
+  // Gönder öncesi kontrol: indirmeden önce künye, alıntı, kalan işaret ve gizleme etiketi denetlenir.
+  // Sorun yoksa indirme hemen sürer; varsa liste gösterilir, kullanıcı düzeltir ya da yine de indirir.
+  type Format = 'word' | 'udf';
+  const [checking, setChecking] = useState<Format | null>(null);
+  const [check, setCheck] = useState<
+    | { kind: 'issues'; format: Format; result: PrecheckResult }
+    | { kind: 'clean'; result: PrecheckResult }
+    | { kind: 'failed'; format: Format; message: string }
+    | null
+  >(null);
+  const run = (format: Format) => (format === 'word' ? downloadWord() : downloadUdf());
+  const exportWith = async (format: Format) => {
+    setCheck(null);
+    setChecking(format);
+    try {
+      await flush();
+      const result = await api.checkDocument(initial.id);
+      if (result.sorun > 0) {
+        setCheck({ kind: 'issues', format, result });
+        return;
+      }
+      setCheck({ kind: 'clean', result });
+    } catch (err) {
+      setCheck({
+        kind: 'failed',
+        format,
+        message: err instanceof ApiError ? err.message : 'Uygulamaya ulaşılamadı.',
+      });
+      return;
+    } finally {
+      setChecking(null);
+    }
+    await run(format);
   };
 
   const layout = docLayoutOf(initial.belge.attrs ?? {});
@@ -229,8 +273,10 @@ export function DocumentScreen({
           size="sm"
           variant="primary"
           leadingIcon="action.export"
-          disabled={state === 'conflict'}
-          onClick={() => void download()}
+          loading={checking === 'word'}
+          loadingLabel="Kontrol ediliyor…"
+          disabled={state === 'conflict' || checking !== null}
+          onClick={() => void exportWith('word')}
         >
           Word indir
         </Button>
@@ -238,10 +284,10 @@ export function DocumentScreen({
           size="sm"
           variant="outline"
           leadingIcon="action.export"
-          loading={udfBusy}
-          loadingLabel="Hazırlanıyor…"
-          disabled={state === 'conflict'}
-          onClick={() => void downloadUdf()}
+          loading={udfBusy || checking === 'udf'}
+          loadingLabel={checking === 'udf' ? 'Kontrol ediliyor…' : 'Hazırlanıyor…'}
+          disabled={state === 'conflict' || checking !== null}
+          onClick={() => void exportWith('udf')}
         >
           UYAP (UDF)
         </Button>
@@ -253,6 +299,50 @@ export function DocumentScreen({
       >
         <FormatToolbar editor={editor} state={format} editable={state !== 'conflict'} />
       </div>
+      {check && (
+        <div className="px-3 pt-3 md:px-4">
+          {check.kind === 'issues' ? (
+            <PrecheckPanel
+              result={check.result}
+              format={check.format}
+              onReveal={(text) => (editor ? revealText(editor, text) : false)}
+              onDownload={() => {
+                const f = check.format;
+                setCheck(null);
+                void run(f);
+              }}
+              onClose={() => setCheck(null)}
+            />
+          ) : check.kind === 'clean' ? (
+            <PrecheckClean result={check.result} onClose={() => setCheck(null)} />
+          ) : (
+            <Alert
+              tone="warning"
+              title="Kontrol yapılamadı"
+              actions={
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const f = check.format;
+                      setCheck(null);
+                      void run(f);
+                    }}
+                  >
+                    Kontrolsüz indir
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setCheck(null)}>
+                    Kapat
+                  </Button>
+                </>
+              }
+            >
+              {check.message}
+            </Alert>
+          )}
+        </div>
+      )}
       {udfError && (
         <div className="px-3 pt-3 md:px-4">
           <Alert

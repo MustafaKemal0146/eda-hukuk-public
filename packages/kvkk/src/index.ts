@@ -20,7 +20,7 @@ export type { ClockPort, CryptoPort } from './ports.ts';
 export { harmonizeSuffix } from './suffix/harmonize.ts';
 export { generateTails } from './suffix/tails.ts';
 export { deriveConvKey } from './tokens/derive.ts';
-export { TOKEN_MAX_LEN } from './tokens/grammar.ts';
+export { TOKEN_MAX_LEN, tokenRegex } from './tokens/grammar.ts';
 export type {
   CompiledDictionary,
   Detection,

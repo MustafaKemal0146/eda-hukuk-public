@@ -69,6 +69,27 @@ export type RestoreResult = { sohbet: number; dilekce: number; ek: number };
 
 export type DecisionSource = 'bedesten' | 'anayasa' | 'uyusmazlik';
 
+/** Gönder öncesi kontrolde adı geçen arşivdeki karar. */
+export type PrecheckDecision = { kaynak: DecisionSource; id: string; kunye: string };
+export type PrecheckItem =
+  | { tur: 'isaret'; metin: string; not: string }
+  | { tur: 'maske'; metin: string }
+  | {
+      tur: 'kunye';
+      metin: string;
+      durum: 'arsivde' | 'farkli' | 'dogrulanmadi';
+      karar?: PrecheckDecision;
+      fark?: ('esas' | 'karar' | 'tarih')[];
+      dogru?: { esas?: string; karar?: string; tarih?: string };
+    }
+  | {
+      tur: 'alinti';
+      metin: string;
+      durum: 'bulundu' | 'bulunamadi' | 'denetlenemedi';
+      karar?: PrecheckDecision;
+    };
+export type PrecheckResult = { sorun: number; maddeler: PrecheckItem[] };
+
 export type PartySide = 'muvekkil' | 'karsi' | 'diger';
 export type PartyKind = 'kisi' | 'kurum';
 export type DateKind = 'sure' | 'durusma';
@@ -326,6 +347,10 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       );
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
+
+    /** Word/UDF öncesi kontrol: künye arşivle, alıntı karar metniyle; kalan işaret ve etiketler. */
+    checkDocument: async (id: string) =>
+      json<PrecheckResult>(await send(`/api/belgeler/${encodeURIComponent(id)}/kontrol`)),
 
     searchArchive: async (q: string, sayfa = 1) =>
       json<ArchiveList>(

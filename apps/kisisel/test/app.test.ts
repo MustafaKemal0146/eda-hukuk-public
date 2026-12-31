@@ -640,6 +640,35 @@ describe('karar arşivi uçları', () => {
     expect(((await (await req('/api/kararlar?q=tahliye')).json()) as Liste).toplam).toBe(0);
   });
 
+  it('gönder öncesi kontrol: künye arşivle, alıntı karar metniyle, kalan etiketler', async () => {
+    const { req } = setup({ backend: { ...backend, getDecision: async () => doc } });
+    await req('/api/kararlar/bedesten/1000009');
+    const md = [
+      '# İtiraz dilekçesi',
+      'Yargıtay 3. HD E. 2024/100 K. 2025/200 sayılı kararında "Tahliye taahhüdü geçerlidir." denilmiştir.',
+      'Yargıtay 3. HD E. 2024/100 K. 2025/999 kararı ve davacı [KISI_AB2C].',
+    ].join('\n\n');
+    const created = (await (
+      await req('/api/belgeler', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ markdown: md }),
+      })
+    ).json()) as { id: string };
+    const r = await req(`/api/belgeler/${created.id}/kontrol`);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { sorun: number; maddeler: { tur: string; durum?: string }[] };
+    expect(body.sorun).toBe(2);
+    expect(body.maddeler.map((m) => `${m.tur}:${m.durum ?? ''}`)).toEqual([
+      'maske:',
+      'kunye:farkli',
+      'kunye:arsivde',
+    ]); // 40 karakterden kısa tırnak içi ifade alıntı sayılmaz
+    expect((await req('/api/belgeler/00000000-0000-4000-8000-000000000000/kontrol')).status).toBe(
+      404,
+    );
+  });
+
   it('geçersiz kaynak veya kimlik 404; portal hatası kaynak hatası olarak döner', async () => {
     const { req } = setup();
     expect((await req('/api/kararlar/baska/1')).status).toBe(404);

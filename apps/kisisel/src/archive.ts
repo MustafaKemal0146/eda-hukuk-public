@@ -8,6 +8,7 @@
 // (katlama harf harf yapıldığı için uzunluk korunur).
 import type { DatabaseSync } from 'node:sqlite';
 import { type DecisionDoc, decisionShortKunye, type SourceBackend } from '@eda/ai';
+import { parseCaseNoText } from '@eda/legal/kunye';
 import type { Store } from './store.ts';
 
 export type DecisionKey = { source: DecisionDoc['source']; documentId: string };
@@ -40,6 +41,17 @@ export type ArchiveHit = {
 };
 
 export type ArchiveSearchResult = { total: number; items: ArchiveHit[] };
+
+/** Künye denetimi için arşivdeki kararın numaraları (kanonik esas/karar, ör. "2020/1234"). */
+export type ArchivedCase = {
+  source: DecisionDoc['source'];
+  documentId: string;
+  shortKunye: string;
+  chamber: string;
+  esas: string | null;
+  karar: string | null;
+  date: string | null;
+};
 
 type Row = {
   id: number;
@@ -256,6 +268,38 @@ export class DecisionArchive {
       this.#db.exec('ROLLBACK');
       throw e;
     }
+  }
+
+  /**
+   * Arşivdeki tüm kararların künye numaraları (gönder öncesi künye denetimi). Metin okunmaz; kişisel
+   * arşiv birkaç bin kararla sınırlı kalır, tek sorgu yeter.
+   */
+  caseIndex(): ArchivedCase[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT source, document_id, short_kunye, decision_date,
+           coalesce(json_extract(doc, '$.chamber'), court) AS chamber,
+           json_extract(doc, '$.esas_no') AS esas, json_extract(doc, '$.karar_no') AS karar
+         FROM decisions`,
+      )
+      .all() as {
+      source: string;
+      document_id: string;
+      short_kunye: string;
+      decision_date: string | null;
+      chamber: string | null;
+      esas: string | null;
+      karar: string | null;
+    }[];
+    return rows.map((r) => ({
+      source: r.source as DecisionDoc['source'],
+      documentId: r.document_id,
+      shortKunye: r.short_kunye,
+      chamber: r.chamber ?? '',
+      esas: r.esas ? (parseCaseNoText(r.esas, 'esas').esas?.canon ?? null) : null,
+      karar: r.karar ? (parseCaseNoText(r.karar, 'karar').karar?.canon ?? null) : null,
+      date: r.decision_date,
+    }));
   }
 
   count(): number {

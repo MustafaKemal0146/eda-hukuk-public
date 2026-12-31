@@ -47,6 +47,7 @@ import {
 import { type FileStore, safeName } from './files.ts';
 import { bearerMatches, MCP_PATH } from './mcp/route.ts';
 import { MCP_MAX_BODY_BYTES } from './mcp/server.ts';
+import { precheckDocument } from './precheck.ts';
 import { type KeyVerifier, Settings } from './settings.ts';
 import {
   PYTHON_DOWNLOAD_URL,
@@ -521,6 +522,12 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
     tur: z.enum(DATE_KINDS),
   });
   const DateUpdate = z.strictObject({ tamam: z.boolean() });
+
+  // Gönder öncesi kontrol (Word/UDF'den önce): künye arşivle, alıntı karar metniyle, kalan işaretler.
+  app.get('/api/belgeler/:id/kontrol', (c) => {
+    const r = docs.get(documentId(c));
+    return c.json(precheckDocument(r.doc, deps.archive, today()));
+  });
 
   app.get('/api/dosyalar', (c) => {
     c.header('Cache-Control', 'no-store');

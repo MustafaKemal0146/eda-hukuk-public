@@ -17,6 +17,8 @@ import {
   turnErrorOf,
 } from '../src/features/chat/chat-screen.tsx';
 import { decisionParagraphs, locateQuotes } from '../src/features/decisions/decision-reader.tsx';
+import { decisionHref, precheckView } from '../src/features/document/precheck-panel.tsx';
+import { locateInTexts, needleOf } from '../src/features/document/reveal.ts';
 import {
   conversationSources,
   conversationStatuses,
@@ -413,5 +415,41 @@ describe('dava klasörü ekranı', () => {
     expect(dateState({ date: '2026-12-31', done: false }, today)).toBe('yaklasiyor');
     expect(dateState({ date: '2027-01-07', done: false }, today)).toBe('yaklasiyor');
     expect(dateState({ date: '2027-01-08', done: false }, today)).toBe('ileri');
+  });
+});
+
+describe('gönder öncesi kontrol ekranı', () => {
+  it('kısaltılmış madde metni editörde boşluk farkı yok sayılarak bulunur', () => {
+    expect(needleOf('  Yargıtay   9. HD E. 2020/1234…')).toBe('Yargıtay 9. HD E. 2020/1234');
+    const texts = ['DAVACI : X', 'Nitekim Yargıtay 9.  HD E. 2020/1234 K. 2021/567 kararı'];
+    expect(locateInTexts(texts, 'Yargıtay 9. HD E. 2020/1234 K.…')).toEqual({
+      block: 1,
+      start: 8,
+      end: 8 + 'Yargıtay 9.  HD E. 2020/1234 K.'.length,
+    });
+    expect(locateInTexts(texts, 'olmayan metin')).toBeNull();
+    expect(locateInTexts(texts, '…')).toBeNull();
+  });
+
+  it('rozet ve açıklama durumla uyumlu, karar bağlantısı okuyucuyu açar', () => {
+    const karar = { kaynak: 'bedesten' as const, id: 'a/b 1', kunye: 'Y. 9. HD E. 2020/1234' };
+    expect(
+      precheckView({
+        tur: 'kunye',
+        metin: 'x',
+        durum: 'farkli',
+        karar,
+        fark: ['karar', 'tarih'],
+        dogru: { karar: '2021/567', tarih: '2021-03-12' },
+      }).detail,
+    ).toBe('Arşivdeki aynı kararda karar no 2021/567, tarih 12.03.2021 yazıyor. Künyeyi düzeltin.');
+    expect(
+      precheckView({ tur: 'kunye', metin: 'x', durum: 'farkli', karar, fark: ['esas'] }).detail,
+    ).toBe('Arşivdeki kararla tutmayan: esas no. Künyeyi kontrol edin.');
+    expect(precheckView({ tur: 'maske', metin: '[KISI_AB2C]' }).tone).toBe('danger');
+    expect(precheckView({ tur: 'alinti', metin: 'x', durum: 'denetlenemedi' }).tone).toBe(
+      'neutral',
+    );
+    expect(decisionHref(karar)).toBe('/?karar=bedesten/a%2Fb%201');
   });
 });

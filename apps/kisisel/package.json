@@ -18,6 +18,7 @@
     "@eda/db": "workspace:*",
     "@eda/editor": "workspace:*",
     "@eda/kvkk": "workspace:*",
+    "@eda/legal": "workspace:*",
     "@eda/observability": "workspace:*",
     "@eda/yargi-mcp": "workspace:*",
     "@hono/node-server": "catalog:",

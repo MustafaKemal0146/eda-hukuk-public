@@ -426,6 +426,9 @@ importers:
       '@eda/kvkk':
         specifier: workspace:*
         version: link:../../packages/kvkk
+      '@eda/legal':
+        specifier: workspace:*
+        version: link:../../packages/legal
       '@eda/observability':
         specifier: workspace:*
         version: link:../../packages/observability
