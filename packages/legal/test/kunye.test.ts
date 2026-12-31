@@ -294,3 +294,27 @@ describe('025 §5.2-§5.7 ve §8.1: serbest metin çıkarımı', () => {
     expect(c?.raw).toBe('YARGITAY 9. HUKUK DAİRESİ, E. 2024/1234, K. 2025/5678');
   });
 });
+
+describe('önekli esas/karar: "E. … K. …" yazımında K. sonraki numaranın önekidir', () => {
+  const today = '2026-12-31';
+  const nums = (t: string) =>
+    extractAll(t, { today }).citations.map((c) => [c.kunye?.esas?.canon, c.kunye?.karar?.canon]);
+
+  it('virgülsüz "E. 2020/1234 K. 2021/567" esas ve karar olarak okunur', () => {
+    expect(nums('Yargıtay 9. HD E. 2020/1234 K. 2021/567 sayılı kararı')).toEqual([
+      ['2020/1234', '2021/567'],
+    ]);
+    expect(nums('Danıştay 5. Daire Esas No: 2019/88 Karar No: 2020/91')).toEqual([
+      ['2019/88', '2020/91'],
+    ]);
+  });
+
+  it('öneksiz sonek yazımı değişmez', () => {
+    expect(nums('Yargıtay 9. HD 2020/1234 E., 2021/567 K. sayılı kararı')).toEqual([
+      ['2020/1234', '2021/567'],
+    ]);
+    expect(nums('Yargıtay 9. HD 2020/1234 E. 2021/567 K. sayılı kararı')).toEqual([
+      ['2020/1234', '2021/567'],
+    ]);
+  });
+});

@@ -204,6 +204,8 @@ const E_SUF = /^\s*(?:e|esas)(?:\s+(?:no|sayılı))?(?![\p{L}])\.?/u;
 const K_SUF = /^\s*(?:k|karar)(?:\s+(?:no|sayılı))?(?![\p{L}])\.?/u;
 const E_PRE = /(?<![\p{L}])(?:e|esas(?:\s+no)?)\s*[:.-]?\s*$/u;
 const K_PRE = /(?<![\p{L}])(?:k|karar(?:\s+no)?)\s*[:.-]?\s*$/u;
+/** Etiketten hemen sonra başka bir dosya numarası başlıyor mu. */
+const NEXT_NO = /^\s*[:.-]?\s*(?:19|20)\d{2}\s*\//u;
 const B_PRE = /(?<![\p{L}])(?:b\.?\s*no|başvuru\s+(?:no|numarası|numaralı))\s*[:.-]?\s*$/u;
 const OWN_FILE_CUE =
   /(?:mahkememizin|mahkemenizin|dosyamız|dosyanın|sayılı dosya|derdest|işbu dava|ilgili dosya|dosya no)/u;
@@ -251,8 +253,19 @@ function scanNumbers(norm: string): Num[] {
   for (const n of out) {
     const after = norm.slice(n.end, n.end + 16);
     const before = norm.slice(Math.max(0, n.start - 24), n.start);
-    const eSuf = E_SUF.exec(after);
-    const kSuf = eSuf ? null : K_SUF.exec(after);
+    let eSuf = E_SUF.exec(after);
+    let kSuf = eSuf ? null : K_SUF.exec(after);
+    // "E. 2020/1234 K. 2021/567": numaranın kendi öneki varken arkasındaki etiket bir sonraki numaranın
+    // önekidir (sonek değil). Öneksiz "2020/1234 E., 2021/567 K." yazımında sonek geçerli kalır.
+    const suf = eSuf ?? kSuf;
+    if (
+      suf &&
+      (B_PRE.test(before) || E_PRE.test(before) || K_PRE.test(before)) &&
+      NEXT_NO.test(norm.slice(n.end + suf[0].length, n.end + suf[0].length + 12))
+    ) {
+      eSuf = null;
+      kSuf = null;
+    }
     n.tailEnd = n.end + (eSuf?.[0].length ?? kSuf?.[0].length ?? 0);
     if (eSuf) n.role = 'esas';
     else if (kSuf) n.role = 'karar';
