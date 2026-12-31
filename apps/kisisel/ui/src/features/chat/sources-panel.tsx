@@ -1,20 +1,20 @@
 'use client';
 // Kaynak paneli (kurumsal web kaynak panelinin sade hâli): yanıtta kullanılan karar ve mevzuat künyesi,
 // portal ve erişim tarihi, modelin okuduğu metin ve resmî portal bağlantısı.
-import type { KunyeStatus } from '@eda/contracts/enums';
 import type { SourceItem } from '@eda/contracts/stream';
 import { EmptyState, Icon, IconButton, SourceChip } from '@eda/ui';
 import { useEffect, useRef } from 'react';
+import type { CitationCheck } from '../../lib/chat-types.ts';
 import { accessDateOf, chipLabel, portalName, safeHref } from '../../lib/sources.ts';
 
 function SourceCard({
   source,
-  status,
+  check,
   active,
   focusTick,
 }: {
   source: SourceItem;
-  status: KunyeStatus | undefined;
+  check: CitationCheck | undefined;
   active: boolean;
   focusTick: number;
 }) {
@@ -44,8 +44,8 @@ function SourceCard({
       <div className="flex min-w-0 items-center gap-2">
         <SourceChip
           shortKunye={source.shortKunye}
-          {...(status ? { status } : {})}
-          label={chipLabel(source, status)}
+          {...(check ? { status: check.status } : {})}
+          label={chipLabel(source, check?.status, check?.reason)}
         />
       </div>
       <p className="text-body-sm font-medium text-fg">{source.title}</p>
@@ -90,7 +90,7 @@ export function SourcesPanel({
   onClose,
 }: {
   sources: readonly SourceItem[];
-  statuses: ReadonlyMap<string, KunyeStatus>;
+  statuses: ReadonlyMap<string, CitationCheck>;
   activeRef: string | null;
   focusTick: number;
   onClose?: () => void;
@@ -129,7 +129,7 @@ export function SourcesPanel({
               <SourceCard
                 key={s.ref}
                 source={s}
-                status={statuses.get(s.ref)}
+                check={statuses.get(s.ref)}
                 active={activeRef === s.ref}
                 focusTick={focusTick}
               />

@@ -1,7 +1,6 @@
 'use client';
 // Yanıt metni: streamdown (yalnız temizleyici) + `[K#]` etiketlerinin künye çipine dönüşmesi. Kurumsal
 // web ile aynı kurallar (@eda/legal/citation-tags); ham HTML ve görsel çizilmez.
-import type { KunyeStatus } from '@eda/contracts/enums';
 import type { SourceItem } from '@eda/contracts/stream';
 import {
   CITE_TAG,
@@ -13,11 +12,12 @@ import {
 import { SourceChip } from '@eda/ui';
 import { createContext, type ReactNode, useContext } from 'react';
 import { type Components, defaultRehypePlugins, Streamdown } from 'streamdown';
+import type { CitationCheck } from '../../lib/chat-types.ts';
 import { chipLabel, chipMeta, safeHref } from '../../lib/sources.ts';
 
 export type CitationContextValue = {
   sources: ReadonlyMap<string, SourceItem>;
-  statuses: ReadonlyMap<string, KunyeStatus>;
+  statuses: ReadonlyMap<string, CitationCheck>;
   onActivate?: (ref: string) => void;
 };
 
@@ -34,7 +34,8 @@ function CiteChips(props: Record<string, unknown>) {
         if (!source) {
           return <SourceChip key={ref} shortKunye="?" label="Kaynak etiketi çözülemedi" />;
         }
-        const status = ctx.statuses.get(ref);
+        const check = ctx.statuses.get(ref);
+        const status = check?.status;
         const onActivate = ctx.onActivate;
         return (
           <SourceChip
@@ -42,7 +43,7 @@ function CiteChips(props: Record<string, unknown>) {
             shortKunye={source.shortKunye}
             {...(status ? { status } : {})}
             meta={chipMeta(source)}
-            label={chipLabel(source, status)}
+            label={chipLabel(source, status, check?.reason)}
             {...(onActivate ? { onActivate: () => onActivate(ref) } : {})}
           />
         );

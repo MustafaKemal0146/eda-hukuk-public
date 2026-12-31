@@ -10,7 +10,7 @@ import {
   MessageMetadata,
   type ModelAlias,
 } from '@eda/contracts/stream';
-import { serializeForCopy } from '@eda/legal/citation-tags';
+import { type CopyOptions, serializeForCopy } from '@eda/legal/citation-tags';
 import { Alert, Badge, Button, EnvironmentStrip, Icon, Loader } from '@eda/ui';
 import { ConversationView, Message, MessageActions, ReasoningBlock } from '@eda/ui/ai-elements';
 import { DefaultChatTransport, type FileUIPart } from 'ai';
@@ -22,11 +22,13 @@ import {
   conversationStatuses,
   type EdaUIMessage,
   maskedCountOf,
+  messageCitations,
   messageNotices,
   messageSources,
   splitMessageText,
   userText,
 } from '../../lib/chat-types.ts';
+import { citationWarnings, istanbulToday } from '../../lib/sources.ts';
 import { attachmentIdsOf, useAttachments } from './attachments.ts';
 import { ALIAS_BY_MODE, Composer, type ComposerMode } from './composer.tsx';
 import { type CitationContextValue, MessageContent } from './message-content.tsx';
@@ -100,6 +102,14 @@ export function turnErrorOf(err: unknown): { code: string | null; message: strin
   } catch {
     return { code: null, message: err.message.trim() !== '' ? err.message : generic };
   }
+}
+
+/** Yanıtın kendi künye/alıntı uyarıları ve etiketsiz künye taraması (kopyala, dilekçeye aktar). */
+export function copyOptions(message: EdaUIMessage, now: Date = new Date()): CopyOptions {
+  return {
+    warnings: citationWarnings(messageCitations(message)),
+    untaggedKunyeToday: istanbulToday(now),
+  };
 }
 
 function newId(): string {
@@ -223,7 +233,9 @@ export function ChatScreen({
   const copy = async (message: EdaUIMessage) => {
     const { answer } = splitMessageText(message);
     try {
-      await navigator.clipboard.writeText(serializeForCopy(answer, sourceMap, 'Kaynaklar'));
+      await navigator.clipboard.writeText(
+        serializeForCopy(answer, sourceMap, 'Kaynaklar', copyOptions(message)),
+      );
       setCopiedId(message.id);
       window.setTimeout(() => setCopiedId((id) => (id === message.id ? null : id)), 1800);
     } catch {
@@ -325,9 +337,15 @@ export function ChatScreen({
                           loading={exportingId === m.id}
                           onClick={() => {
                             setExportingId(m.id);
-                            // Atıf etiketleri künye metnine çevrilir; kaynaklar sonda liste olarak kalır.
+                            // Atıf etiketleri künye metnine çevrilir; kaynaklar sonda liste olarak kalır. Sohbetteki
+                            // künye/alıntı uyarıları metne `[KONTROL EDİN: …]` olarak taşınır.
                             void onToDocument(
-                              serializeForCopy(answer, sourceMap, '## Dayanılan kaynaklar'),
+                              serializeForCopy(
+                                answer,
+                                sourceMap,
+                                '## Dayanılan kaynaklar',
+                                copyOptions(m),
+                              ),
                             ).finally(() => setExportingId(null));
                           }}
                         >

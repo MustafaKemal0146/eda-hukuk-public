@@ -1,6 +1,8 @@
 // `[K#]` etiket işleme (025 §4.4; 053-02 §5.3). Model künye yazmaz, etiket yazar; ekranda etiket kısa
 // künye çipine döner (künye `data-sources` kaydından). Yalnız TAM etiket işlenir; akışta yarım kalan
 // `[K` / `[K3` ham metin kalır. Kod, satır içi kod ve bağlantı metni içinde etiket işlenmez.
+import { extractAll } from '../kunye/extract.ts';
+import type { ParsedKunye } from '../kunye/types.ts';
 
 /** Tam etiket: `[K3]` ve toleranslı çoklu biçim `[K3, K5]`. */
 const CITATION_RE = /\[(K[1-9]\d{0,3}(?:\s*,\s*K[1-9]\d{0,3})*)\]/g;
@@ -146,24 +148,104 @@ export function refsFromProps(props: Record<string, unknown>): string[] {
 
 export type CopySource = { shortKunye: string; title: string };
 
-/** Etiketler kısa künyeyle yazılır, sonda atıf yapılan kaynakların listesi (defter §28.10). */
+/**
+ * Kopyalama/aktarım uyarıları. Sohbette görünen künye ve alıntı uyarıları metin sohbetten çıkınca
+ * kaybolmamalı (dilekçeye aktarılan doğrulanmamış atıf mahkemeye gidebilir): uyarı metne
+ * `[KONTROL EDİN: …]` işaretiyle yazılır, avukat silmeden belge temizlenmiş sayılmaz.
+ */
+export type CopyOptions = {
+  /** Etiket -> uyarı (künye doğrulanmadı, alıntı kaynakta bulunamadı …). */
+  warnings?: ReadonlyMap<string, string>;
+  /**
+   * Verilirse (Europe/Istanbul günü, ISO) etiketsiz yazılmış karar künyeleri de aranır ve
+   * atıf yapılan bir kaynağın esas/karar numarasıyla eşleşmeyenler işaretlenir.
+   */
+  untaggedKunyeToday?: string;
+};
+
+export const COPY_WARNING_LABEL = 'KONTROL EDİN';
+export const MISSING_SOURCE_NOTE = 'Bu kaynak sohbette getirilmedi';
+export const UNTAGGED_KUNYE_NOTE = 'Bu karar künyesi resmî kaynaktan doğrulanmadı';
+
+const warningMark = (notes: readonly string[]): string =>
+  notes.length === 0 ? '' : ` [${COPY_WARNING_LABEL}: ${notes.join('; ')}]`;
+
+type CaseKey = string;
+const caseKeys = (k: { esas: { canon: string } | null; karar: { canon: string } | null }) =>
+  [k.esas ? `E${k.esas.canon}` : null, k.karar ? `K${k.karar.canon}` : null].filter(
+    (x): x is CaseKey => x !== null,
+  );
+
+/** Atıf yapılan kaynakların künyelerindeki esas/karar numaraları (etiketsiz künye eşleşmesi için). */
+function citedCaseKeys(
+  refs: readonly string[],
+  sources: ReadonlyMap<string, CopySource>,
+  warnings: ReadonlyMap<string, string>,
+  today: string,
+): Set<CaseKey> {
+  const keys = new Set<CaseKey>();
+  for (const r of refs) {
+    const s = sources.get(r);
+    if (!s || warnings.has(r)) continue;
+    for (const c of extractAll(s.shortKunye, { today }).citations) {
+      if (c.kunye) for (const k of caseKeys(c.kunye)) keys.add(k);
+    }
+  }
+  return keys;
+}
+
+function markUntagged(text: string, verified: ReadonlySet<CaseKey>, today: string): string {
+  const spans = extractAll(text, { today })
+    .citations.filter((c) => c.kind === 'decision_free' && c.kunye !== null)
+    .filter((c) => !caseKeys(c.kunye as ParsedKunye).some((k) => verified.has(k)))
+    .map((c) => c.span.end)
+    .sort((a, b) => b - a);
+  let out = text;
+  for (const end of spans)
+    out = `${out.slice(0, end)}${warningMark([UNTAGGED_KUNYE_NOTE])}${out.slice(end)}`;
+  return out;
+}
+
+/**
+ * Etiketler kısa künyeyle yazılır, sonda atıf yapılan kaynakların listesi (defter §28.10).
+ * `opts.warnings` verilirse uyarılı etiketin künyesinin ve kaynak satırının yanına işaret düşülür;
+ * kaynağı sohbette olmayan etiket her zaman işaretlenir.
+ */
 export function serializeForCopy(
   text: string,
   sources: ReadonlyMap<string, CopySource>,
   heading: string,
+  opts: CopyOptions = {},
 ): string {
+  const warnings = opts.warnings ?? new Map<string, string>();
+  const refs = citedRefs(text);
+  const today = opts.untaggedKunyeToday;
+  const verified = today ? citedCaseKeys(refs, sources, warnings, today) : new Set<CaseKey>();
   const body = splitCitations(text)
     .map((s) => {
-      if (s.type === 'text') return s.value;
+      if (s.type === 'text') return today ? markUntagged(s.value, verified, today) : s.value;
       const names = s.refs.map((r) => sources.get(r)?.shortKunye);
-      return names.every((n) => n !== undefined)
+      const notes = [
+        ...new Set(
+          s.refs.flatMap((r) => {
+            const w = warnings.get(r);
+            if (w) return [w];
+            return sources.has(r) ? [] : [MISSING_SOURCE_NOTE];
+          }),
+        ),
+      ];
+      const cite = names.every((n) => n !== undefined)
         ? `(${names.join('; ')})`
         : `[${s.refs.join(', ')}]`;
+      return `${cite}${warningMark(notes)}`;
     })
     .join('');
-  const listed = citedRefs(text).flatMap((r) => {
+  const listed = refs.flatMap((r) => {
     const s = sources.get(r);
-    return s ? [`- ${s.shortKunye}${s.title ? ` — ${s.title}` : ''}`] : [];
+    const w = warnings.get(r);
+    return s
+      ? [`- ${s.shortKunye}${s.title ? ` — ${s.title}` : ''}${warningMark(w ? [w] : [])}`]
+      : [];
   });
   return listed.length === 0 ? body : `${body.trimEnd()}\n\n${heading}\n${listed.join('\n')}\n`;
 }

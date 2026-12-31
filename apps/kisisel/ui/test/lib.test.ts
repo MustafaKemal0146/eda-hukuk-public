@@ -12,6 +12,7 @@ import {
 import {
   buildRegenerate,
   buildTurnRequest,
+  copyOptions,
   turnErrorOf,
 } from '../src/features/chat/chat-screen.tsx';
 import {
@@ -29,7 +30,15 @@ import {
   shellQuote,
 } from '../src/lib/mcp-config.ts';
 import { parseTheme } from '../src/lib/prefs.ts';
-import { accessDateOf, chipLabel, chipMeta, portalName, safeHref } from '../src/lib/sources.ts';
+import {
+  accessDateOf,
+  chipLabel,
+  chipMeta,
+  citationWarnings,
+  istanbulToday,
+  portalName,
+  safeHref,
+} from '../src/lib/sources.ts';
 
 const ID = '0b9c3c2e-6c1f-4f7a-9d5e-2a1b3c4d5e6f';
 
@@ -120,7 +129,7 @@ describe('mesaj parçaları', () => {
     } as EdaUIMessage;
     expect(splitMessageText(m)).toEqual({ notes: ['Önce arıyorum.'], answer: 'Yanıt [K1].' });
     expect(conversationSources([m]).get('K1')?.shortKunye).toBe('Y. 3. HD 2024/1 E.');
-    expect(conversationStatuses([m]).get('K1')).toBe('verified');
+    expect(conversationStatuses([m]).get('K1')).toEqual({ status: 'verified' });
     expect(maskedCountOf(m)).toBe(2);
   });
 });
@@ -233,5 +242,75 @@ describe('MCP yapılandırma metinleri', () => {
     expect(claudeCodeHttp(info)).toBe(
       "claude mcp add --transport http eda-hukuk http://127.0.0.1:8790/mcp --header 'Authorization: Bearer abc_DEF-123'",
     );
+  });
+});
+
+describe('citationWarnings (kopyala ve dilekçeye aktar)', () => {
+  const base = {
+    citationId: '00000000-0000-4000-8000-000000000000',
+    raw: 'x',
+    blocking: 'none' as const,
+  };
+  it('yalnız sorunlu künyeler uyarı alır; alıntı uyuşmazlığı ayrı metinle', () => {
+    const w = citationWarnings([
+      { ...base, ref: 'K1', status: 'verified' },
+      { ...base, ref: 'K2', status: 'out_of_context', reason: 'quote_mismatch' },
+      { ...base, ref: 'K3', status: 'not_found', reason: 'not_in_conversation', blocking: 'hard' },
+      { ...base, ref: 'K4', status: 'pending' },
+      { ...base, ref: 'K5', status: 'attested' },
+      { ...base, status: 'not_found' },
+    ]);
+    expect([...w]).toEqual([
+      ['K2', 'Alıntı kaynakta bulunamadı'],
+      ['K3', 'Bu kaynak sohbette getirilmedi'],
+      ['K4', 'Künye henüz doğrulanmadı'],
+    ]);
+  });
+  it('aynı etiketin son denetimi geçerli', () => {
+    const w = citationWarnings([
+      { ...base, ref: 'K1', status: 'pending' },
+      { ...base, ref: 'K1', status: 'verified' },
+    ]);
+    expect(w.size).toBe(0);
+  });
+  it('İstanbul günü: UTC gece yarısından önce ertesi gün olur', () => {
+    expect(istanbulToday(new Date('2026-12-31T22:30:00Z'))).toBe('2027-01-01');
+  });
+});
+
+describe('copyOptions: dilekçeye aktarılan yanıt kendi uyarılarını taşır', () => {
+  it('yanıttaki data-citations uyarıya, gün İstanbul gününe çevrilir', () => {
+    const m = {
+      id: 'a1',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: '"Uydurma alıntı" [K1].' },
+        {
+          type: 'data-citations',
+          id: 'c',
+          data: {
+            final: true,
+            citations: [
+              {
+                citationId: '00000000-0000-4000-8000-000000000001',
+                ref: 'K1',
+                raw: 'Y. 3. HD 2020/1 E.',
+                status: 'out_of_context',
+                reason: 'quote_mismatch',
+                blocking: 'none',
+              },
+            ],
+          },
+        },
+      ],
+    } as unknown as EdaUIMessage;
+    const o = copyOptions(m, new Date('2026-12-31T10:00:00Z'));
+    expect([...(o.warnings ?? [])]).toEqual([['K1', 'Alıntı kaynakta bulunamadı']]);
+    expect(o.untaggedKunyeToday).toBe('2026-12-31');
+    // Çip de aynı gerekçeyi gösterir (önce "Bu sohbette getirilmedi" yazıyordu).
+    expect(conversationStatuses([m]).get('K1')).toEqual({
+      status: 'out_of_context',
+      reason: 'quote_mismatch',
+    });
   });
 });

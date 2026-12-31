@@ -72,14 +72,20 @@ export function conversationSources(messages: readonly EdaUIMessage[]): Map<stri
   return map;
 }
 
-/** Sohbet geneli `ref` -> künye durumu eşlemi (son doğrulama geçerli). */
+/** Bir etiketin künye denetimi sonucu: durum ve (varsa) gerekçe (ör. alıntı uyuşmazlığı). */
+export type CitationCheck = Pick<CitationItem, 'status' | 'reason'>;
+
+/** Sohbet geneli `ref` -> künye denetimi eşlemi (son doğrulama geçerli; gerekçe de taşınır). */
 export function conversationStatuses(
   messages: readonly EdaUIMessage[],
-): Map<string, CitationItem['status']> {
-  const map = new Map<string, CitationItem['status']>();
+): Map<string, CitationCheck> {
+  const map = new Map<string, CitationCheck>();
   for (const m of messages) {
     if (m.role !== 'assistant') continue;
-    for (const c of messageCitations(m)) if (c.ref) map.set(c.ref, c.status);
+    for (const c of messageCitations(m)) {
+      if (c.ref)
+        map.set(c.ref, c.reason ? { status: c.status, reason: c.reason } : { status: c.status });
+    }
   }
   return map;
 }

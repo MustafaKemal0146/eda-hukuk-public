@@ -21,6 +21,48 @@ export const CITATION_STATUS_TEXT: Record<KunyeStatus, string> = {
   attested: 'Avukat beyanı',
 };
 
+/** Künyesi sağlam sayılan durumlar; diğerleri sohbet dışına uyarıyla çıkar. */
+const SETTLED: ReadonlySet<KunyeStatus> = new Set(['verified', 'verified_user_source', 'attested']);
+
+/** Uyarı metni: çip etiketiyle aynı dil; "Doğrulanıyor" belgede "henüz doğrulanmadı" olur. */
+export function citationWarningText(
+  status: KunyeStatus,
+  reason?: CitationItem['reason'],
+): string | null {
+  if (SETTLED.has(status)) return null;
+  if (status === 'out_of_context' && reason === 'quote_mismatch')
+    return 'Alıntı kaynakta bulunamadı';
+  if (status === 'pending') return 'Künye henüz doğrulanmadı';
+  if (status === 'not_found' && reason === 'not_in_conversation')
+    return 'Bu kaynak sohbette getirilmedi';
+  return CITATION_STATUS_TEXT[status];
+}
+
+/**
+ * Bir yanıtın kendi künye denetimi sonuçlarından etiket -> uyarı eşlemi (kopyala ve dilekçeye aktar).
+ * Aynı etiket birden çok kez denetlenmişse son sonuç geçerlidir.
+ */
+export function citationWarnings(citations: readonly CitationItem[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of citations) {
+    if (!c.ref) continue;
+    const w = citationWarningText(c.status, c.reason);
+    if (w) out.set(c.ref, w);
+    else out.delete(c.ref);
+  }
+  return out;
+}
+
+/** Europe/Istanbul bugünü (ISO), künye çıkarıcının ileri tarih denetimi için. */
+export function istanbulToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 export function portalName(source: Pick<SourceItem, 'portal' | 'origin'>): string {
   if (source.origin === 'user') return 'Eklenen belge';
   return (source.portal && PORTALS[source.portal]) || 'Resmî kaynak';
