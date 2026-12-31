@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
+import { CaseStore } from '../src/cases.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { cleanTitle, DEFAULT_TITLE, DocumentStore, titleFromMarkdown } from '../src/documents.ts';
 import { contentDisposition, fileStem } from '../src/export.ts';
@@ -49,6 +50,7 @@ function setup() {
     documents,
     backup,
     archive: new DecisionArchive(store),
+    cases: new CaseStore(store),
     udf: {
       status: async () => ({ durum: 'python_yok', bulunan: null }),
       setup: async () => ({ durum: 'python_yok', bulunan: null }),
@@ -276,10 +278,10 @@ describe('arayüz istemcisi ile sunucu sözleşmesi', () => {
 });
 
 describe('veri dosyası göçü', () => {
-  it('sürüm 4: dilekçe ve karar arşivi tabloları var', () => {
+  it('sürüm 5: dilekçe, karar arşivi ve dava klasörü tabloları var', () => {
     const store = Store.open(':memory:');
     const v = store.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    expect(v.user_version).toBe(4);
+    expect(v.user_version).toBe(5);
     expect(new DecisionArchive(store).count()).toBe(0);
     const docs = new DocumentStore(store);
     expect(docs.list()).toEqual([]);

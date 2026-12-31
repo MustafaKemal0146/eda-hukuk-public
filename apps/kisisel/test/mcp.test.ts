@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACTOR, createKisiselApp } from '../src/app.ts';
 import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
+import { CaseStore } from '../src/cases.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
@@ -259,6 +260,7 @@ function setup(opts: { mock?: boolean; over?: Partial<McpToolDeps> } = {}) {
     documents,
     backup,
     archive: new DecisionArchive(store),
+    cases: new CaseStore(store),
     udf: {
       status: async () => ({ durum: 'python_yok', bulunan: null }),
       setup: async () => ({ durum: 'python_yok', bulunan: null }),

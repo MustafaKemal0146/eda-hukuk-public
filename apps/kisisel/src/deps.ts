@@ -4,6 +4,7 @@
 import {
   AiCatalog,
   createGateway,
+  type DictionaryProvider,
   type GateEnv,
   loadBundledFixture,
   type SourceBackend,
@@ -105,6 +106,8 @@ export interface ChatSetup {
   readonly gateEnv?: GateEnv;
   /** Sohbet ekleri (yerel depo); verilmezse ekli tur reddedilir. */
   readonly attachments?: ChatAttachments;
+  /** KVKK maskeleme sözlüğü (dava klasörlerindeki taraf adları); verilmezse boş sözlük. */
+  readonly dictionary?: DictionaryProvider;
 }
 
 export function createChatDeps(s: ChatSetup): ChatDeps {
@@ -121,6 +124,7 @@ export function createChatDeps(s: ChatSetup): ChatDeps {
     backend: s.backend,
     persistence: new SqliteChatPersistence(s.store),
     ...(s.attachments === undefined ? {} : { attachments: s.attachments }),
+    ...(s.dictionary === undefined ? {} : { dictionary: s.dictionary }),
     active: new ActiveTurns(),
     pseudonymKey,
     logger: s.logger,

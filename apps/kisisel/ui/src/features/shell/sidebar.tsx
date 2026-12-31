@@ -3,9 +3,27 @@
 // dilekçeler ve ayarlar. Büro, takvim, yönetim gibi kurumsal bölümler kişisel uygulamada yoktur.
 import { AlertDialog, BrandMark, Icon, Kbd } from '@eda/ui';
 import { type ReactNode, useState } from 'react';
-import type { ConversationListItem, DocumentListItem } from '../../lib/api.ts';
+import type { CaseListItem, ConversationListItem, DocumentListItem } from '../../lib/api.ts';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' });
+
+/** Dosyanın yakın tarihi: geçmişse kırmızı, 7 gün içindeyse sarı (Türkiye günü). */
+function toneOf(iso: string): { dateTone?: 'danger' | 'warning' } {
+  const t = dateTone(iso);
+  return t ? { dateTone: t } : {};
+}
+
+function dateTone(iso: string): 'danger' | 'warning' | undefined {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  if (iso < today) return 'danger';
+  const days = (Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+  return days <= 7 ? 'warning' : undefined;
+}
 
 export function Sidebar({
   items,
@@ -23,6 +41,11 @@ export function Sidebar({
   onDeleteDocument,
   archiveActive,
   onOpenArchive,
+  cases,
+  casesError,
+  activeCaseId,
+  onNewCase,
+  onOpenCase,
 }: {
   items: readonly ConversationListItem[] | null;
   activeId: string | null;
@@ -39,6 +62,11 @@ export function Sidebar({
   onDeleteDocument: (id: string) => Promise<void>;
   archiveActive: boolean;
   onOpenArchive: () => void;
+  cases: readonly CaseListItem[] | null;
+  casesError: boolean;
+  activeCaseId: string | null;
+  onNewCase: () => void;
+  onOpenCase: (id: string) => void;
 }) {
   const [toDelete, setToDelete] = useState<{
     kind: 'chat' | 'doc';
@@ -89,6 +117,44 @@ export function Sidebar({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
+        <HistorySection
+          id="dosyalar"
+          heading="Dava klasörleri"
+          empty="Henüz dosya yok."
+          failed="Dosyalar yüklenemedi."
+          action={
+            <button
+              type="button"
+              onClick={onNewCase}
+              aria-label="Yeni dava klasörü"
+              title="Yeni dava klasörü"
+              className="inline-flex size-6 items-center justify-center rounded-md text-fg-muted hover:bg-primary-soft hover:text-fg focus-visible:focus-ring"
+            >
+              <Icon icon="action.add" size="sm" />
+            </button>
+          }
+          rows={
+            cases?.map((c) => ({
+              id: c.id,
+              title: c.baslik,
+              href: `/?dosya=${c.id}`,
+              // Yaklaşan (veya kaçmış) tarih varsa o gösterilir: avukat için asıl bilgi budur.
+              date: c.yakinTarih
+                ? new Date(`${c.yakinTarih.date}T12:00:00`)
+                : new Date(c.guncellendi),
+              ...(c.yakinTarih
+                ? {
+                    dateTitle: `${c.yakinTarih.title} (${c.yakinTarih.kind === 'durusma' ? 'duruşma' : 'süre'})`,
+                    ...toneOf(c.yakinTarih.date),
+                  }
+                : {}),
+            })) ?? null
+          }
+          loadError={casesError}
+          activeId={activeCaseId}
+          deleteLabel=""
+          onOpen={onOpenCase}
+        />
         <HistorySection
           id="sohbetler"
           heading="Sohbetler"
@@ -184,7 +250,15 @@ export function Sidebar({
   );
 }
 
-type HistoryRow = { id: string; title: string; href: string; date: Date };
+type HistoryRow = {
+  id: string;
+  title: string;
+  href: string;
+  date: Date;
+  dateTitle?: string;
+  /** Tarih vurgusu: kaçmış süre kırmızı, yaklaşan sarı. */
+  dateTone?: 'danger' | 'warning';
+};
 
 /** Geçmiş listesi (sohbetler, dilekçeler): bağlantı satırları, üzerine gelince silme düğmesi. */
 function HistorySection({
@@ -210,7 +284,8 @@ function HistorySection({
   activeId: string | null;
   deleteLabel: string;
   onOpen: (id: string) => void;
-  onDelete: (row: HistoryRow) => void;
+  /** Verilmezse satırda silme düğmesi yok (ör. dava klasörü kendi ekranından silinir). */
+  onDelete?: (row: HistoryRow) => void;
 }) {
   return (
     <section aria-labelledby={id}>
@@ -247,18 +322,31 @@ function HistorySection({
                   }
                 >
                   <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                  <span className="shrink-0 text-caption text-fg-subtle group-hover:invisible group-focus-within:invisible">
+                  <span
+                    title={r.dateTitle}
+                    className={[
+                      'shrink-0 text-caption',
+                      r.dateTone === 'danger'
+                        ? 'font-medium text-danger'
+                        : r.dateTone === 'warning'
+                          ? 'font-medium text-warning'
+                          : 'text-fg-subtle',
+                      onDelete ? 'group-hover:invisible group-focus-within:invisible' : '',
+                    ].join(' ')}
+                  >
                     {DAY.format(r.date)}
                   </span>
                 </a>
-                <button
-                  type="button"
-                  aria-label={`${deleteLabel}: ${r.title}`}
-                  onClick={() => onDelete(r)}
-                  className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-danger invisible hover:bg-danger-soft focus-visible:focus-ring group-focus-within:visible group-hover:visible pointer-coarse:visible"
-                >
-                  <Icon icon="action.delete" size="sm" />
-                </button>
+                {onDelete && (
+                  <button
+                    type="button"
+                    aria-label={`${deleteLabel}: ${r.title}`}
+                    onClick={() => onDelete(r)}
+                    className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-danger invisible hover:bg-danger-soft focus-visible:focus-ring group-focus-within:visible group-hover:visible pointer-coarse:visible"
+                  >
+                    <Icon icon="action.delete" size="sm" />
+                  </button>
+                )}
               </li>
             );
           })}

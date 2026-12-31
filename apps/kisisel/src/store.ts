@@ -22,7 +22,7 @@ import {
 import type { ModelMessage, UIMessage } from 'ai';
 
 export const DB_FILE = 'eda-hukuk.db';
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const MIGRATIONS: readonly string[] = [
   `CREATE TABLE settings (
@@ -84,6 +84,43 @@ const MIGRATIONS: readonly string[] = [
    ) STRICT;
    CREATE INDEX decisions_fetched ON decisions (fetched_at DESC);
    CREATE VIRTUAL TABLE decisions_fts USING fts5(head, body, tokenize = 'unicode61 remove_diacritics 2');`,
+  // 5: dava klasörleri; taraflar (maskeleme sözlüğü ve çıkar çatışması), elle girilen süre/duruşma
+  // tarihleri. Sohbet ve dilekçe bir dosyaya bağlanabilir; dosya silinince bağ kalkar, kendileri kalır.
+  `CREATE TABLE cases (
+     id TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     court TEXT,
+     esas_no TEXT,
+     notes TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX cases_updated ON cases (updated_at DESC);
+   CREATE TABLE case_parties (
+     id TEXT PRIMARY KEY,
+     case_id TEXT NOT NULL REFERENCES cases (id) ON DELETE CASCADE,
+     side TEXT NOT NULL CHECK (side IN ('muvekkil', 'karsi', 'diger')),
+     kind TEXT NOT NULL CHECK (kind IN ('kisi', 'kurum')),
+     name TEXT NOT NULL,
+     name_key TEXT NOT NULL,
+     tckn TEXT,
+     vkn TEXT,
+     created_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX case_parties_case ON case_parties (case_id);
+   CREATE INDEX case_parties_name ON case_parties (name_key);
+   CREATE TABLE case_dates (
+     id TEXT PRIMARY KEY,
+     case_id TEXT NOT NULL REFERENCES cases (id) ON DELETE CASCADE,
+     title TEXT NOT NULL,
+     date TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('sure', 'durusma')),
+     done INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX case_dates_case ON case_dates (case_id, date);
+   ALTER TABLE conversations ADD COLUMN case_id TEXT REFERENCES cases (id) ON DELETE SET NULL;
+   ALTER TABLE documents ADD COLUMN case_id TEXT REFERENCES cases (id) ON DELETE SET NULL;`,
 ];
 
 type Row = {

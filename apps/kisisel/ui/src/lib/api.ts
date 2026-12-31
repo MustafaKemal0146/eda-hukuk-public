@@ -69,6 +69,47 @@ export type RestoreResult = { sohbet: number; dilekce: number; ek: number };
 
 export type DecisionSource = 'bedesten' | 'anayasa' | 'uyusmazlik';
 
+export type PartySide = 'muvekkil' | 'karsi' | 'diger';
+export type PartyKind = 'kisi' | 'kurum';
+export type DateKind = 'sure' | 'durusma';
+export type CaseNextDate = { title: string; date: string; kind: DateKind } | null;
+
+export type CaseListItem = {
+  id: string;
+  baslik: string;
+  mahkeme: string | null;
+  esasNo: string | null;
+  guncellendi: number;
+  yakinTarih: CaseNextDate;
+};
+
+export type CaseParty = {
+  id: string;
+  side: PartySide;
+  kind: PartyKind;
+  name: string;
+  tckn: string | null;
+  vkn: string | null;
+};
+
+export type CaseDateItem = {
+  id: string;
+  title: string;
+  date: string;
+  kind: DateKind;
+  done: boolean;
+};
+
+export type CaseConflict = { caseId: string; caseTitle: string; side: PartySide; name: string };
+
+export type LoadedCase = CaseListItem & {
+  notlar: string;
+  taraflar: CaseParty[];
+  tarihler: CaseDateItem[];
+  sohbetler: { id: string; title: string | null; updatedAt: number }[];
+  dilekceler: { id: string; title: string; updatedAt: number }[];
+};
+
 /** Arşivdeki karar (liste satırı). `snippet` özgün metinden parça ve eşleşme konumları. */
 export type ArchiveItem = {
   source: DecisionSource;
@@ -182,8 +223,13 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       if (!res.ok) throw await errorOf(res);
     },
 
-    createConversation: async () =>
-      json<{ id: string }>(await send('/api/sohbetler', { method: 'POST' })),
+    createConversation: async (input: { dosyaId?: string } = {}) =>
+      json<{ id: string }>(
+        await send(
+          '/api/sohbetler',
+          input.dosyaId ? { method: 'POST', ...body(input) } : { method: 'POST' },
+        ),
+      ),
 
     listConversations: async () =>
       (await json<{ items: ConversationListItem[] }>(await send('/api/sohbetler'))).items,
@@ -200,7 +246,7 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
       (await json<{ items: DocumentListItem[] }>(await send('/api/belgeler'))).items,
 
     /** Boş dilekçe ya da sohbetteki yanıttan (markdown) dilekçe. */
-    createDocument: async (input: { baslik?: string; markdown?: string } = {}) =>
+    createDocument: async (input: { baslik?: string; markdown?: string; dosyaId?: string } = {}) =>
       json<LoadedDocument>(await send('/api/belgeler', { method: 'POST', ...body(input) })),
 
     loadDocument: async (id: string) =>
@@ -213,6 +259,71 @@ export function createApi(f: Fetch = (input, init) => fetch(input, init)) {
 
     deleteDocument: async (id: string) => {
       const res = await send(`/api/belgeler/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    listCases: async () =>
+      (await json<{ items: CaseListItem[] }>(await send('/api/dosyalar'))).items,
+
+    createCase: async (input: { baslik?: string; mahkeme?: string; esasNo?: string } = {}) =>
+      json<LoadedCase>(await send('/api/dosyalar', { method: 'POST', ...body(input) })),
+
+    loadCase: async (id: string) =>
+      json<LoadedCase>(await send(`/api/dosyalar/${encodeURIComponent(id)}`)),
+
+    saveCase: async (
+      id: string,
+      input: { baslik?: string; mahkeme?: string | null; esasNo?: string | null; notlar?: string },
+    ) =>
+      json<LoadedCase>(
+        await send(`/api/dosyalar/${encodeURIComponent(id)}`, { method: 'PUT', ...body(input) }),
+      ),
+
+    deleteCase: async (id: string) => {
+      const res = await send(`/api/dosyalar/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    addParty: async (
+      caseId: string,
+      input: { rol: PartySide; tur: PartyKind; ad: string; tckn?: string; vkn?: string },
+    ) =>
+      json<{ taraf: CaseParty; catismalar: CaseConflict[] }>(
+        await send(`/api/dosyalar/${encodeURIComponent(caseId)}/taraflar`, {
+          method: 'POST',
+          ...body(input),
+        }),
+      ),
+
+    removeParty: async (caseId: string, partyId: string) => {
+      const res = await send(
+        `/api/dosyalar/${encodeURIComponent(caseId)}/taraflar/${encodeURIComponent(partyId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok && res.status !== 404) throw await errorOf(res);
+    },
+
+    addCaseDate: async (caseId: string, input: { baslik: string; tarih: string; tur: DateKind }) =>
+      json<CaseDateItem>(
+        await send(`/api/dosyalar/${encodeURIComponent(caseId)}/tarihler`, {
+          method: 'POST',
+          ...body(input),
+        }),
+      ),
+
+    setCaseDateDone: async (caseId: string, dateId: string, tamam: boolean) => {
+      const res = await send(
+        `/api/dosyalar/${encodeURIComponent(caseId)}/tarihler/${encodeURIComponent(dateId)}`,
+        { method: 'PUT', ...body({ tamam }) },
+      );
+      if (!res.ok) throw await errorOf(res);
+    },
+
+    removeCaseDate: async (caseId: string, dateId: string) => {
+      const res = await send(
+        `/api/dosyalar/${encodeURIComponent(caseId)}/tarihler/${encodeURIComponent(dateId)}`,
+        { method: 'DELETE' },
+      );
       if (!res.ok && res.status !== 404) throw await errorOf(res);
     },
 

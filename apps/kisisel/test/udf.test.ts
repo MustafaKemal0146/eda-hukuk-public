@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
+import { CaseStore } from '../src/cases.ts';
 import { loadConfig } from '../src/config/index.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
@@ -218,6 +219,7 @@ function setup(udf: UdfEngine) {
     documents,
     backup: new Backup(store, '/yok'),
     archive: new DecisionArchive(store),
+    cases: new CaseStore(store),
     udf,
     ocr: { recognize: async () => '' },
     uiDir: null,

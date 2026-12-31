@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { DecisionArchive } from '../src/archive.ts';
 import { Backup, PRE_RESTORE_FILE, RestoreError } from '../src/backup.ts';
+import { CaseStore } from '../src/cases.ts';
 import { createChatDeps } from '../src/deps.ts';
 import { DocumentStore } from '../src/documents.ts';
 import { FileStore } from '../src/files.ts';
@@ -74,6 +75,18 @@ describe('yedek', () => {
     new DecisionArchive(src.store).put(
       decisionDoc('7000001', ['künye', 'Kıdem tazminatı kararı.']),
     );
+    const srcCases = new CaseStore(src.store);
+    const kase = srcCases.create(crypto.randomUUID(), { title: 'Taşınan dosya' });
+    srcCases.addParty(kase.id, crypto.randomUUID(), {
+      side: 'muvekkil',
+      kind: 'kisi',
+      name: 'Zerrin Aksöz',
+    });
+    srcCases.addDate(kase.id, crypto.randomUUID(), {
+      title: 'Duruşma',
+      date: '2027-03-01',
+      kind: 'durusma',
+    });
     const bytes = new Backup(src.store, a).create();
 
     const b = tempDir();
@@ -88,6 +101,12 @@ describe('yedek', () => {
     expect(result).toEqual({ sohbet: 1, dilekce: 1, ek: 0 });
     expect(new DocumentStore(dst.store).list().map((d) => d.title)).toEqual([
       'Eski bilgisayardaki dilekçe',
+    ]);
+    // Dava klasörleri (taraf ve tarihleriyle) de taşınır.
+    const moved = new CaseStore(dst.store).list('2026-12-31');
+    expect(moved.map((x) => x.title)).toEqual(['Taşınan dosya']);
+    expect(new CaseStore(dst.store).get(moved[0]?.id ?? '').parties.map((p) => p.name)).toEqual([
+      'Zerrin Aksöz',
     ]);
     // Karar arşivi de yedekteki hâline döner; tam metin dizini birlikte gelir.
     const archive = new DecisionArchive(dst.store);
@@ -205,6 +224,7 @@ describe('yedek HTTP uçları', () => {
       documents,
       backup,
       archive: new DecisionArchive(store),
+      cases: new CaseStore(store),
       udf: {
         status: async () => ({ durum: 'python_yok', bulunan: null }),
         setup: async () => ({ durum: 'python_yok', bulunan: null }),

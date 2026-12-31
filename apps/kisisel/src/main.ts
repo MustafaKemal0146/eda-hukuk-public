@@ -12,6 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { ACTOR, createKisiselApp } from './app.ts';
 import { archivingBackend, DecisionArchive } from './archive.ts';
 import { Backup } from './backup.ts';
+import { CaseStore } from './cases.ts';
 import { HOST, loadConfig } from './config/index.ts';
 import { createChatDeps, createResearch, inProcessMcp, sourceBackend } from './deps.ts';
 import { DocumentStore } from './documents.ts';
@@ -38,6 +39,7 @@ const documents = new DocumentStore(store);
 const backup = new Backup(store, config.dataDir);
 const mcp = inProcessMcp(logger);
 const archive = new DecisionArchive(store);
+const cases = new CaseStore(store);
 const backend = archivingBackend(sourceBackend(mcp), archive);
 const chat = createChatDeps({
   store,
@@ -45,6 +47,7 @@ const chat = createChatDeps({
   logger,
   backend,
   attachments: files,
+  dictionary: cases.dictionary(),
   uuid,
 });
 const { research, kunye } = createResearch(mcp, uuid);
@@ -93,6 +96,7 @@ function runApp(): void {
     documents,
     backup,
     archive,
+    cases,
     udf: new PythonUdfEngine({ dataDir: config.dataDir, ...config.udf, logger }),
 
     ocr,

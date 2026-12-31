@@ -24,6 +24,16 @@ import {
   SEARCH_PAGE_SIZE,
 } from './archive.ts';
 import { BACKUP_MIME, type Backup, MAX_BACKUP_BYTES, RestoreError } from './backup.ts';
+import {
+  type CaseDetail,
+  type CaseStore,
+  DATE_KINDS,
+  MAX_CASE_TITLE,
+  MAX_NAME,
+  MAX_NOTE,
+  PARTY_KINDS,
+  PARTY_SIDES,
+} from './cases.ts';
 import { cspForHtml, STRICT_CSP } from './csp.ts';
 import { type DocumentStore, MAX_TITLE_CHARS } from './documents.ts';
 import { contentDisposition, DOCX_MIME, docxOf, UDF_MIME, udfRequestOf } from './export.ts';
@@ -68,6 +78,8 @@ export interface KisiselAppDeps {
   readonly backup: Backup;
   /** Okunan kararların yerel arşivi (tam metin, internetsiz arama). */
   readonly archive: DecisionArchive;
+  /** Dava klasörleri (taraflar, elle tarihler, bağlı sohbet/dilekçe). */
+  readonly cases: CaseStore;
   /** UYAP (UDF) çıktısı (Python belge motoru; isteğe bağlı). */
   readonly udf: UdfEngine;
   readonly now?: () => Date;
@@ -321,9 +333,16 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
 
   // ---- sohbetler
   const chat = deps.chat;
+  const ConversationCreate = z.strictObject({ dosyaId: z.uuid().nullish() });
   app.post('/api/sohbetler', async (c) => {
+    // Gövde isteğe bağlı (eski istemci gövdesiz açar); JSON gönderildiyse doğrulanır.
+    const body = (c.req.header('content-type') ?? '').includes('application/json')
+      ? await parseJson(ConversationCreate, c.req.raw)
+      : {};
+    if (body.dosyaId) deps.cases.get(body.dosyaId); // yoksa CASE_NOT_FOUND
     const id = deps.uuid();
     await chat.persistence.create(ACTOR, id);
+    if (body.dosyaId) deps.cases.linkConversation(body.dosyaId, id);
     return c.json({ id }, 201);
   });
 
@@ -373,6 +392,7 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       .max(MAX_TITLE_CHARS * 2)
       .nullish(),
     markdown: z.string().max(200_000).nullish(),
+    dosyaId: z.uuid().nullish(),
   });
   const DocUpdate = z.strictObject({
     rev: z.number().int().positive(),
@@ -398,10 +418,12 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
   });
   app.post('/api/belgeler', async (c) => {
     const body = await parseJson(DocCreate, c.req.raw);
+    if (body.dosyaId) deps.cases.get(body.dosyaId); // yoksa CASE_NOT_FOUND
     const r = docs.create(deps.uuid(), {
       title: body.baslik ?? null,
       markdown: body.markdown ?? null,
     });
+    if (body.dosyaId) deps.cases.linkDocument(body.dosyaId, r.id);
     deps.logger.info({ event: 'document.created', fromChat: (body.markdown ?? '') !== '' });
     return c.json(docBody(r), 201);
   });
@@ -431,6 +453,149 @@ export function createKisiselApp(deps: KisiselAppDeps): Hono {
       'Content-Disposition': contentDisposition(r.title, 'docx'),
       'Cache-Control': 'no-store',
     });
+  });
+
+  // ---- Dava klasörleri: taraflar (maskeleme sözlüğü, çıkar çatışması), elle tarihler, bağlı işler.
+  // Süre uyarıları kullanıcının gününe göre (Türkiye saati), sunucunun UTC gününe göre değil.
+  const today = () =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(deps.now?.() ?? new Date());
+  const caseId = (c: Context): string => {
+    const id = c.req.param('id') ?? '';
+    if (!UUID.test(id)) throw new AppError('CASE_NOT_FOUND');
+    return id;
+  };
+  const subId = (c: Context): string => {
+    const id = c.req.param('alt') ?? '';
+    if (!UUID.test(id))
+      throw new AppError('VALIDATION_FAILED', {
+        fields: [{ path: 'id', issue: 'invalid_format' }],
+      });
+    return id;
+  };
+  const caseBody = (d: CaseDetail) => ({
+    id: d.id,
+    baslik: d.title,
+    mahkeme: d.court,
+    esasNo: d.esasNo,
+    notlar: d.notes,
+    guncellendi: d.updatedAt,
+    yakinTarih: d.nextDate,
+    taraflar: d.parties,
+    tarihler: d.dates,
+    sohbetler: d.conversations,
+    dilekceler: d.documents,
+  });
+  const CaseCreate = z.strictObject({
+    baslik: z
+      .string()
+      .max(MAX_CASE_TITLE * 2)
+      .nullish(),
+    mahkeme: z
+      .string()
+      .max(MAX_CASE_TITLE * 2)
+      .nullish(),
+    esasNo: z.string().max(128).nullish(),
+  });
+  const CaseUpdate = CaseCreate.extend({ notlar: z.string().max(MAX_NOTE).nullish() });
+  const PartyCreate = z.strictObject({
+    rol: z.enum(PARTY_SIDES),
+    tur: z.enum(PARTY_KINDS),
+    ad: z
+      .string()
+      .min(1)
+      .max(MAX_NAME * 2),
+    tckn: z.string().max(32).nullish(),
+    vkn: z.string().max(32).nullish(),
+  });
+  const DateCreate = z.strictObject({
+    baslik: z
+      .string()
+      .min(1)
+      .max(MAX_NAME * 2),
+    tarih: z.string().max(10),
+    tur: z.enum(DATE_KINDS),
+  });
+  const DateUpdate = z.strictObject({ tamam: z.boolean() });
+
+  app.get('/api/dosyalar', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      items: deps.cases.list(today()).map((s) => ({
+        id: s.id,
+        baslik: s.title,
+        mahkeme: s.court,
+        esasNo: s.esasNo,
+        guncellendi: s.updatedAt,
+        yakinTarih: s.nextDate,
+      })),
+    });
+  });
+  app.post('/api/dosyalar', async (c) => {
+    const b = await parseJson(CaseCreate, c.req.raw);
+    const d = deps.cases.create(deps.uuid(), {
+      title: b.baslik ?? null,
+      court: b.mahkeme ?? null,
+      esasNo: b.esasNo ?? null,
+    });
+    deps.logger.info({ event: 'case.created' });
+    return c.json(caseBody(d), 201);
+  });
+  app.get('/api/dosyalar/:id', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(caseBody(deps.cases.get(caseId(c), today())));
+  });
+  app.put('/api/dosyalar/:id', async (c) => {
+    const id = caseId(c);
+    const b = await parseJson(CaseUpdate, c.req.raw);
+    deps.cases.update(id, {
+      ...(b.baslik !== undefined ? { title: b.baslik } : {}),
+      ...(b.mahkeme !== undefined ? { court: b.mahkeme } : {}),
+      ...(b.esasNo !== undefined ? { esasNo: b.esasNo } : {}),
+      ...(b.notlar !== undefined ? { notes: b.notlar } : {}),
+    });
+    return c.json(caseBody(deps.cases.get(id, today())));
+  });
+  app.delete('/api/dosyalar/:id', (c) => {
+    if (!deps.cases.remove(caseId(c))) throw new AppError('CASE_NOT_FOUND');
+    return c.body(null, 204);
+  });
+  app.post('/api/dosyalar/:id/taraflar', async (c) => {
+    const id = caseId(c);
+    const b = await parseJson(PartyCreate, c.req.raw);
+    const r = deps.cases.addParty(id, deps.uuid(), {
+      side: b.rol,
+      kind: b.tur,
+      name: b.ad,
+      tckn: b.tckn ?? null,
+      vkn: b.vkn ?? null,
+    });
+    // Ad ve kimlik numarası günlüğe yazılmaz; yalnız çatışma sayısı.
+    deps.logger.info({ event: 'case.party_added', conflicts: r.conflicts.length });
+    return c.json({ taraf: r.party, catismalar: r.conflicts }, 201);
+  });
+  app.delete('/api/dosyalar/:id/taraflar/:alt', (c) => {
+    if (!deps.cases.removeParty(caseId(c), subId(c))) throw new AppError('CASE_NOT_FOUND');
+    return c.body(null, 204);
+  });
+  app.post('/api/dosyalar/:id/tarihler', async (c) => {
+    const id = caseId(c);
+    const b = await parseJson(DateCreate, c.req.raw);
+    const d = deps.cases.addDate(id, deps.uuid(), { title: b.baslik, date: b.tarih, kind: b.tur });
+    return c.json(d, 201);
+  });
+  app.put('/api/dosyalar/:id/tarihler/:alt', async (c) => {
+    const b = await parseJson(DateUpdate, c.req.raw);
+    if (!deps.cases.setDateDone(caseId(c), subId(c), b.tamam)) throw new AppError('CASE_NOT_FOUND');
+    return c.body(null, 204);
+  });
+  app.delete('/api/dosyalar/:id/tarihler/:alt', (c) => {
+    if (!deps.cases.removeDate(caseId(c), subId(c))) throw new AppError('CASE_NOT_FOUND');
+    return c.body(null, 204);
   });
 
   // ---- Karar arşivi: okunan kararlar yerelde; arama internetsiz. Arşivde olmayan karar açılırsa bir kez

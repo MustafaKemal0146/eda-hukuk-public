@@ -3,6 +3,7 @@
 import { ChatTurnRequest, type SourceItem } from '@eda/contracts/stream';
 import { describe, expect, it } from 'vitest';
 import { conversationIdFromUrl, routeFromUrl } from '../src/features/app.tsx';
+import { dateState } from '../src/features/cases/case-screen.tsx';
 import {
   acceptsName,
   attachmentIdsOf,
@@ -396,5 +397,21 @@ describe('karar arşivi ve okuyucu', () => {
       { quote: 'kiralananın tesliminden sonra', paragraphs: [2], found: true },
       { quote: 'tahliye her durumda geçersizdir', paragraphs: [], found: false },
     ]);
+  });
+});
+
+describe('dava klasörü ekranı', () => {
+  it('adres ?dosya=<uuid>', () => {
+    expect(routeFromUrl(`?dosya=${ID}`)).toEqual({ kind: 'case', id: ID });
+    expect(routeFromUrl('?dosya=yok')).toBeNull();
+  });
+
+  it('tarih durumu: geçmiş ve yapılmamış gecikti, 7 gün içi yaklaşıyor, yapılmış tamam', () => {
+    const today = '2026-12-31';
+    expect(dateState({ date: '2026-12-30', done: false }, today)).toBe('gecikti');
+    expect(dateState({ date: '2026-12-30', done: true }, today)).toBe('tamam');
+    expect(dateState({ date: '2026-12-31', done: false }, today)).toBe('yaklasiyor');
+    expect(dateState({ date: '2027-01-07', done: false }, today)).toBe('yaklasiyor');
+    expect(dateState({ date: '2027-01-08', done: false }, today)).toBe('ileri');
   });
 });

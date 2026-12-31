@@ -9,6 +9,7 @@ import {
   chatInstructions,
   checkCitationQuotes,
   createKvkkMasker,
+  type DictionaryProvider,
   EMPTY_DICTIONARY,
   type Gateway,
   GatewayDenied,
@@ -90,6 +91,11 @@ export type ChatDeps = {
    * bundan bağımsız olarak yargi-mcp kaynak kovasıyla sınırlıdır (site sınırı korunur).
    */
   liveLimits?: TurnLiveLimits;
+  /**
+   * KVKK maskeleme sözlüğü (müvekkil ve taraf adları, TC kimlik/vergi no, dosya numaraları); verilmezse
+   * boş sözlük: yalnız desen ve sezgi algılayıcıları çalışır.
+   */
+  dictionary?: DictionaryProvider;
   uuid: () => string;
 };
 
@@ -406,13 +412,13 @@ export async function runTurn(
     const controller = new AbortController();
     deps.active.set(conversationId, { messageId: assistantId, controller });
     const startedAt = Date.now();
-    // Sözlük (clients/case_parties) P09b'de DictionaryProvider ile bağlanır; dilimde sohbet büro/dava
-    // kaydına bağlı değildir: tasarım gereği boş sözlük, desen ve sezgi algılayıcıları çalışır.
+    // Sözlük (müvekkil/taraf adları) kurulumdan gelir (kişiselde dava klasörleri); yoksa boş sözlük,
+    // desen ve sezgi algılayıcıları çalışır.
     const masker = createKvkkMasker({
       crypto: nodeKvkkCrypto,
       pseudonymKey: deps.pseudonymKey,
       scopeId: conv.id,
-      dictionary: EMPTY_DICTIONARY,
+      dictionary: deps.dictionary ?? EMPTY_DICTIONARY,
     });
     const userMessage: UIMessage = {
       id: incoming.id,

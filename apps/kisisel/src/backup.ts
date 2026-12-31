@@ -28,7 +28,15 @@ export const PRE_RESTORE_FILE = 'geri-yukleme-oncesi.db';
 export const BACKUP_MIME = 'application/vnd.sqlite3';
 
 /** Yabancı anahtar sırasıyla: önce ebeveyn tablo. */
-const TABLES = ['conversations', 'files', 'documents', 'decisions'] as const;
+const TABLES = [
+  'cases',
+  'case_parties',
+  'case_dates',
+  'conversations',
+  'files',
+  'documents',
+  'decisions',
+] as const;
 const SQLITE_MAGIC = 'SQLite format 3\0';
 
 export type RestoreReason = 'tur' | 'bozuk' | 'yeni_surum' | 'buyuk';

@@ -414,12 +414,18 @@ importers:
       '@eda/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@eda/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@eda/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@eda/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@eda/kvkk':
+        specifier: workspace:*
+        version: link:../../packages/kvkk
       '@eda/observability':
         specifier: workspace:*
         version: link:../../packages/observability

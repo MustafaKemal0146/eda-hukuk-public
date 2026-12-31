@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createKisiselApp } from '../src/app.ts';
 import { DecisionArchive } from '../src/archive.ts';
 import { Backup } from '../src/backup.ts';
+import { CaseStore } from '../src/cases.ts';
 import { defaultDataDir, loadConfig } from '../src/config/index.ts';
 import { inlineScriptHashes } from '../src/csp.ts';
 import { createChatDeps, inProcessMcp, PERSONAL_LIMITS } from '../src/deps.ts';
@@ -84,12 +85,14 @@ function setup(
   const files = new FileStore(store);
   const documents = new DocumentStore(store);
   const backup = new Backup(store, opts.dataDir ?? '/yok');
+  const cases = new CaseStore(store);
   const chat = createChatDeps({
     store,
     settings,
     logger,
     backend: opts.backend ?? backend,
     attachments: files,
+    dictionary: cases.dictionary(),
     uuid,
     ...(opts.mock === false
       ? {}
@@ -107,6 +110,7 @@ function setup(
     documents,
     backup,
     archive: new DecisionArchive(store),
+    cases,
     udf: {
       status: async () => ({ durum: 'python_yok', bulunan: null }),
       setup: async () => ({ durum: 'python_yok', bulunan: null }),
@@ -655,5 +659,110 @@ describe('karar arşivi uçları', () => {
     expect(((await nf.json()) as { error: { code: string } }).error.code).toBe(
       'SOURCE_DOCUMENT_NOT_FOUND',
     );
+  });
+});
+
+describe('dava klasörü uçları', () => {
+  type Dosya = {
+    id: string;
+    taraflar: { id: string }[];
+    sohbetler: { id: string }[];
+    yakinTarih: unknown;
+  };
+  const post = (
+    req: (p: string, i?: RequestInit) => Response | Promise<Response>,
+    path: string,
+    body: unknown,
+  ) => Promise.resolve(req(path, { method: 'POST', headers: json, body: JSON.stringify(body) }));
+
+  it('dosya, taraf (çatışma uyarısıyla), tarih ve dosyaya bağlı sohbet', async () => {
+    const { req } = setup();
+    const a = (await (
+      await post(req, '/api/dosyalar', { baslik: 'Alacak', esasNo: '2026/9' })
+    ).json()) as Dosya;
+    const p1 = await post(req, `/api/dosyalar/${a.id}/taraflar`, {
+      rol: 'muvekkil',
+      tur: 'kisi',
+      ad: 'Ayşe Işık',
+    });
+    expect(p1.status).toBe(201);
+    expect(((await p1.json()) as { catismalar: unknown[] }).catismalar).toEqual([]);
+    const b = (await (await post(req, '/api/dosyalar', { baslik: 'Kira' })).json()) as Dosya;
+    const p2 = (await (
+      await post(req, `/api/dosyalar/${b.id}/taraflar`, {
+        rol: 'karsi',
+        tur: 'kisi',
+        ad: 'AYŞE IŞIK',
+      })
+    ).json()) as { catismalar: { caseId: string }[] };
+    expect(p2.catismalar.map((c) => c.caseId)).toEqual([a.id]);
+    const t = await post(req, `/api/dosyalar/${a.id}/tarihler`, {
+      baslik: 'Duruşma',
+      tarih: '2027-02-01',
+      tur: 'durusma',
+    });
+    expect(t.status).toBe(201);
+    expect(
+      (
+        await post(req, `/api/dosyalar/${a.id}/tarihler`, {
+          baslik: 'x',
+          tarih: '1.2.2027',
+          tur: 'sure',
+        })
+      ).status,
+    ).toBe(422);
+    const conv = (await (await post(req, '/api/sohbetler', { dosyaId: a.id })).json()) as {
+      id: string;
+    };
+    const doc = (await (
+      await post(req, '/api/belgeler', { baslik: 'Dava dilekçesi', dosyaId: a.id })
+    ).json()) as { id: string };
+    const got = (await (await req(`/api/dosyalar/${a.id}`)).json()) as Dosya & {
+      dilekceler: { id: string }[];
+    };
+    expect(got.sohbetler.map((x) => x.id)).toEqual([conv.id]);
+    expect(got.dilekceler.map((x) => x.id)).toEqual([doc.id]);
+    expect(got.yakinTarih).toEqual({ title: 'Duruşma', date: '2027-02-01', kind: 'durusma' });
+    const list = (await (await req('/api/dosyalar')).json()) as { items: { id: string }[] };
+    expect(list.items.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect((await req(`/api/dosyalar/${a.id}`, { method: 'DELETE', headers: ORIGIN })).status).toBe(
+      204,
+    );
+    expect((await req(`/api/sohbetler/${conv.id}`)).status).toBe(200);
+  });
+
+  it('yok olan dosyaya sohbet/dilekçe bağlanamaz; geçersiz kimlik 404; boş gövdeyle sohbet açılır', async () => {
+    const { req } = setup();
+    const ghost = '00000000-0000-4000-8000-000000000999';
+    expect((await post(req, '/api/sohbetler', { dosyaId: ghost })).status).toBe(404);
+    expect((await post(req, '/api/belgeler', { dosyaId: ghost })).status).toBe(404);
+    expect((await req('/api/dosyalar/yok')).status).toBe(404);
+    expect((await req('/api/sohbetler', { method: 'POST', headers: ORIGIN })).status).toBe(201);
+  });
+
+  it('sohbet turunda taraf adı maskelenir (sözlük kurulumdan gelir)', async () => {
+    const maskedCount = async (withParty: boolean) => {
+      const { req } = setup();
+      if (withParty) {
+        const d = (await (await post(req, '/api/dosyalar', { baslik: 'D' })).json()) as Dosya;
+        await post(req, `/api/dosyalar/${d.id}/taraflar`, {
+          rol: 'muvekkil',
+          tur: 'kurum',
+          ad: 'Kuzey Rüzgarı Tekstil',
+        });
+      }
+      const { id } = (await (
+        await req('/api/sohbetler', { method: 'POST', headers: ORIGIN })
+      ).json()) as { id: string };
+      const res = await req(`/api/sohbetler/${id}/mesajlar`, {
+        method: 'POST',
+        headers: json,
+        body: turnBody('kuzey rüzgarı tekstil kiracı olarak tahliye taahhüdü verdi, geçerli mi?'),
+      });
+      const stream = await res.text();
+      const m = /"code":"masking_applied"[^}]*"count":(\d+)/.exec(stream);
+      return m ? Number(m[1]) : 0;
+    };
+    expect(await maskedCount(true)).toBeGreaterThan(await maskedCount(false));
   });
 });
